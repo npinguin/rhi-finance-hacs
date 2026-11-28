@@ -643,6 +643,74 @@ set_tariff_provider:
       selector:
         boolean: {}
 
+set_supplier_provider:
+  fields:
+    expected_revision:
+      required: true
+      selector:
+        number:
+          min: 0
+          mode: box
+    registry_id:
+      required: true
+      selector:
+        text: {}
+    site_id:
+      required: true
+      selector:
+        text: {}
+    currency:
+      required: true
+      selector:
+        text: {}
+    carrier:
+      required: true
+      selector:
+        text: {}
+    basis:
+      required: true
+      selector:
+        select:
+          options: [provider_estimate, provider_projection, supplier_reported, supplier_final]
+    selected:
+      required: true
+      selector:
+        boolean: {}
+
+confirm_tariff_proposal:
+  fields:
+    site:
+      required: true
+      selector:
+        text: {}
+    currency:
+      required: true
+      selector:
+        text: {}
+    expected_fingerprint:
+      required: true
+      selector:
+        text: {}
+    selections:
+      required: true
+      selector:
+        object: {}
+    configure_reporting:
+      selector:
+        boolean: {}
+    supplier_fingerprint:
+      selector:
+        text: {}
+    supplier_selections:
+      selector:
+        object: {}
+    meter_fingerprint:
+      selector:
+        text: {}
+    meter_selections:
+      selector:
+        object: {}
+
 record_supplier_statement:
   fields:
     statement:

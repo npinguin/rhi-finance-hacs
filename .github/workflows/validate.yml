@@ -40,7 +40,22 @@ jobs:
           assert 'GNU GENERAL PUBLIC LICENSE' in (root/'GPL-3.0-only.txt').read_text()
           assert (Path('frontend-source')/'CORRESPONDING_SOURCE_NOTICE.md').is_file()
           assert (Path('frontend-source')/'CORE_LOCK.json').is_file()
-          assert {f.relative_to('frontend-source').as_posix() for f in Path('frontend-source').rglob('*') if f.is_file()}=={"CORE_LOCK.json", "CORRESPONDING_SOURCE_NOTICE.md", "build.mjs", "finance-card.js", "vendor/rhi-ux-core.js", "vendor/rhi-ux-core.css"}
+          heroes={"overview","inventory","usage","history","settings"}
+          expected_frontend={"CORE_LOCK.json","CORRESPONDING_SOURCE_NOTICE.md","build.mjs","finance-card.js","vendor/rhi-ux-core.js","vendor/rhi-ux-core.css","assets/heroes/manifest.json"}
+          expected_frontend.update(f"assets/heroes/finance-{page}.webp" for page in heroes)
+          frontend=Path("frontend-source")
+          assert {f.relative_to(frontend).as_posix() for f in frontend.rglob('*') if f.is_file()}==expected_frontend
+          catalog=json.loads((frontend/"assets/heroes/manifest.json").read_text())
+          assert catalog["owner"]=="rhi_finance" and catalog["schema_version"]==1
+          assert len(catalog["assets"])==len(heroes) and {r["hero_key"] for r in catalog["assets"]}==heroes
+          for row in catalog["assets"]:
+              name=f"finance-{row['hero_key']}.webp"
+              data=(frontend/"assets/heroes"/name).read_bytes()
+              assert data==(root/"frontend"/name).read_bytes()
+              assert hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()==row["source_blob_sha1"]
+              assert data[:4]==b"RIFF" and data[8:16]==b"WEBPVP8 "
+              assert (int.from_bytes(data[26:28],"little") & 0x3fff)==row["width"]==2172
+              assert (int.from_bytes(data[28:30],"little") & 0x3fff)==row["height"]==724
           lock=json.loads(Path('frontend-source/CORE_LOCK.json').read_text())
           for name,field in [('rhi-ux-core.js','js_sha256'),('rhi-ux-core.css','css_sha256')]:
               assert hashlib.sha256((Path('frontend-source/vendor')/name).read_bytes()).hexdigest()==lock[field]

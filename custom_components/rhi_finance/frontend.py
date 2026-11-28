@@ -17,6 +17,7 @@ OPTION = "enable_ux"
 UX_OPTION = OPTION
 _LOGGER = logging.getLogger(__name__)
 RESOURCE = "/rhi_finance/frontend/finance-card.js"
+HERO_PAGES = ("overview", "inventory", "usage", "history", "settings")
 
 
 class FinanceCardView(HomeAssistantView):
@@ -24,6 +25,7 @@ class FinanceCardView(HomeAssistantView):
     name = "rhi_finance:frontend:card"
     # Static JavaScript only. All financial data still requires the admin HA action.
     requires_auth = False
+    content_type = "text/javascript"
 
     def __init__(self, hass, payload, version):
         self.hass = hass
@@ -38,11 +40,21 @@ class FinanceCardView(HomeAssistantView):
     async def get(self, request):
         if not self._enabled():
             return web.Response(status=404, headers=self.headers)
-        return web.Response(body=self.payload, content_type="text/javascript", headers=self.headers)
+        return web.Response(body=self.payload, content_type=self.content_type, headers=self.headers)
 
     async def head(self, request):
         return web.Response(status=200 if self._enabled() else 404,
-                            content_type="text/javascript", headers=self.headers)
+                            content_type=self.content_type, headers=self.headers)
+
+
+class FinanceHeroView(FinanceCardView):
+    """Versioned, local optional artwork without another Lovelace resource."""
+    content_type = "image/webp"
+
+    def __init__(self, hass, payload, version, page):
+        super().__init__(hass, payload, version)
+        self.url = f"/rhi_finance/frontend/finance-{page}.webp"
+        self.name = f"rhi_finance:frontend:hero:{page}"
 
 
 async def async_register_frontend(hass):
@@ -53,11 +65,17 @@ async def async_register_frontend(hass):
     def load():
         root = Path(__file__).parent
         return ((root / "frontend" / "finance-card.js").read_bytes(),
+                {page: (root / "frontend" / f"finance-{page}.webp").read_bytes()
+                 for page in HERO_PAGES},
                 json.loads((root / "manifest.json").read_text())["version"])
 
-    payload, version = await hass.async_add_executor_job(load)
-    hass.data[f"{DOMAIN}_ux_transport"] = {"version": version, "verified": bool(payload), "file_count": 1}
+    payload, heroes, version = await hass.async_add_executor_job(load)
+    complete = bool(payload and all(heroes.values()))
+    hass.data[f"{DOMAIN}_ux_transport"] = {"version": version, "verified": complete,
+                                          "file_count": 1 + len(HERO_PAGES)}
     hass.http.register_view(FinanceCardView(hass, payload, version))
+    for page in HERO_PAGES:
+        hass.http.register_view(FinanceHeroView(hass, heroes[page], version, page))
 
 
 def ux_diagnostics(hass, entry):
