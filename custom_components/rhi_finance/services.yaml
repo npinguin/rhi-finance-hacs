@@ -94,6 +94,9 @@ get_period:
     include_next_forecast:
       selector:
         boolean: {}
+    supplier_review:
+      selector:
+        object: {}
 
 get_inventory:
   fields:
@@ -140,6 +143,10 @@ get_stock_history:
           min: 1
           max: 200
           mode: box
+    before:
+      selector:
+        object: {}
+
 inventory_action:
   fields:
     owner:
@@ -458,6 +465,9 @@ get_usage_history:
           min: 1
           max: 200
           mode: box
+    before:
+      selector:
+        object: {}
 
 set_stock_minimum:
   fields:
@@ -547,6 +557,9 @@ set_counter_source:
       selector:
         select:
           options: ["on", "off"]
+    replaces_registry_id:
+      selector:
+        text: {}
 
 backfill_counter_history:
   fields:

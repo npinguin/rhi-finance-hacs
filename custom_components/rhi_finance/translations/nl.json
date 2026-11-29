@@ -1,0 +1,126 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "RHI Finance instellen",
+        "description": "Installeer Finance. Bestaande energie- en waterkosten worden niet automatisch gewijzigd of geïmporteerd."
+      }
+    },
+    "abort": {
+      "already_configured": "RHI Finance is al geïnstalleerd."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Finance-instellingen",
+        "description": "Kies een taak. Expert YAML is optioneel.",
+        "menu_options": {
+          "reporting": "Woninginstellingen",
+          "recurring_pick": "Terugkerende kosten",
+          "tariff_pick": "Prijzen en tarieven",
+          "dashboard": "Dashboardweergave",
+          "expert_pick": "Expert YAML",
+          "export": "Configuratie exporteren"
+        }
+      },
+      "reporting": {
+        "title": "Rapporteringsscope",
+        "description": "Bewerk de rapporteringsscope van de woning. Historiek blijft behouden.",
+        "data": {
+          "site": "Woning",
+          "currency": "Valuta"
+        }
+      },
+      "yaml": {
+        "title": "Expert YAML",
+        "description": "Voer één reporting, recurring, tariff, tariff_provider, supplier_provider, tariff_output, counter, allocation, condition of stock_minimum-object in. Alleen bevestigde wijzigingen worden opgeslagen.",
+        "data": {
+          "yaml_text": "YAML-configuratie"
+        }
+      },
+      "export": {
+        "title": "Eén configuratieobject exporteren",
+        "data": {
+          "object": "Configuratieobject"
+        }
+      },
+      "export_result": {
+        "title": "Actuele configuratie",
+        "description": "```yaml\n{yaml}\n```\nKopieer dit document om het via Expert YAML te bewerken."
+      },
+      "review": {
+        "title": "Wijziging controleren",
+        "description": "Voor:\n\n{before}\n\nNa:\n\n{after}\n\nBevestig om de gecontroleerde waarden op te slaan.",
+        "data": {
+          "confirm": "Wijziging bevestigen"
+        }
+      },
+      "dashboard": {
+        "title": "Dashboardweergave",
+        "description": "Het grootboek blijft actief wanneer de dashboardkaart uitgeschakeld is.",
+        "data": {
+          "enable_ux": "Finance-dashboardkaart inschakelen"
+        }
+      },
+      "recurring_pick": {
+        "title": "Terugkerende kosten",
+        "data": {
+          "object": "Kies een terugkerende kost"
+        }
+      },
+      "recurring_edit": {
+        "title": "Terugkerende kost bewerken",
+        "description": "Vul de geplande kost en geldigheidsperiode in. Dit is geen leveranciersfactuur.",
+        "data": {
+          "title": "Naam",
+          "amount": "Bedrag",
+          "frequency": "Frequentie",
+          "start_date": "Startdatum (YYYY-MM-DD)",
+          "end_date": "Einddatum exclusief (YYYY-MM-DD)",
+          "enabled": "Actief"
+        }
+      },
+      "tariff_pick": {
+        "title": "Prijzen en tarieven",
+        "description": "Voeg een tarief toe of bekijk een toekomstige prijswijziging. Historische prijzen worden niet herschreven.",
+        "data": {
+          "object": "Kies een tarief"
+        }
+      },
+      "tariff_edit": {
+        "title": "Prijs instellen",
+        "description": "{scope}. Gebruik datums in YYYY-MM-DD. Een vervanging begint in de toekomst; oude gegevens blijven behouden. Facturatieconversie is optioneel.",
+        "data": {
+          "carrier": "Resource",
+          "unit": "Verbruikseenheid",
+          "role": "Tariefrichting",
+          "rate": "Prijs per eenheid",
+          "quality": "Prijskwaliteit",
+          "start_date": "Geldig vanaf",
+          "end_date": "Geldig tot (exclusief)",
+          "billing_unit": "Andere facturatie-eenheid (optioneel)",
+          "billing_units_per_unit": "Facturatie-eenheden per verbruikseenheid (optioneel)"
+        }
+      },
+      "expert_pick": {
+        "title": "Expert YAML",
+        "description": "Kies een bestaand object om de actuele configuratie te bewerken, of voer een nieuw object in.",
+        "data": {
+          "object": "Configuratieobject"
+        }
+      }
+    },
+    "error": {
+      "invalid_configuration": "Ongeldige of niet-ondersteunde configuratie. Controleer de velden."
+    },
+    "abort": {
+      "configuration_unavailable": "Finance-configuratie is niet beschikbaar.",
+      "export_complete": "Configuratie geëxporteerd. Niets gewijzigd.",
+      "review_cancelled": "Controle geannuleerd. Niets gewijzigd.",
+      "configuration_changed": "Configuratie gewijzigd of niet meer geldig. Controleer opnieuw.",
+      "configuration_saved": "Configuratie opgeslagen en geverifieerd.",
+      "verification_pending": "Opslagantwoord ontvangen; verificatie is nog nodig. Open Instellingen opnieuw."
+    }
+  }
+}

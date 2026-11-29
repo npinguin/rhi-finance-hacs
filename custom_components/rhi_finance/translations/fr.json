@@ -1,0 +1,126 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configurer RHI Finance",
+        "description": "Installez Finance. Les coûts d’énergie et d’eau existants ne sont ni modifiés ni importés automatiquement."
+      }
+    },
+    "abort": {
+      "already_configured": "RHI Finance est déjà installé."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Paramètres Finance",
+        "description": "Choisissez une tâche. YAML expert est facultatif.",
+        "menu_options": {
+          "reporting": "Paramètres du foyer",
+          "recurring_pick": "Frais récurrents",
+          "tariff_pick": "Prix et tarifs",
+          "dashboard": "Affichage du tableau de bord",
+          "expert_pick": "YAML expert",
+          "export": "Exporter la configuration"
+        }
+      },
+      "reporting": {
+        "title": "Périmètre des rapports",
+        "description": "Modifiez le périmètre du foyer. L’historique est conservé.",
+        "data": {
+          "site": "Site",
+          "currency": "Devise"
+        }
+      },
+      "yaml": {
+        "title": "YAML expert",
+        "description": "Saisissez un seul objet reporting, recurring, tariff, tariff_provider, supplier_provider, tariff_output, counter, allocation, condition ou stock_minimum. Seules les modifications confirmées sont enregistrées.",
+        "data": {
+          "yaml_text": "Configuration YAML"
+        }
+      },
+      "export": {
+        "title": "Exporter un objet de configuration",
+        "data": {
+          "object": "Objet de configuration"
+        }
+      },
+      "export_result": {
+        "title": "Configuration actuelle",
+        "description": "```yaml\n{yaml}\n```\nCopiez ce document pour le modifier via YAML expert."
+      },
+      "review": {
+        "title": "Vérifier la modification",
+        "description": "Avant :\n\n{before}\n\nAprès :\n\n{after}\n\nConfirmez pour enregistrer les valeurs vérifiées.",
+        "data": {
+          "confirm": "Confirmer la modification"
+        }
+      },
+      "dashboard": {
+        "title": "Affichage du tableau de bord",
+        "description": "Le registre reste actif si la carte est désactivée.",
+        "data": {
+          "enable_ux": "Activer la carte Finance"
+        }
+      },
+      "recurring_pick": {
+        "title": "Frais récurrents",
+        "data": {
+          "object": "Choisir un frais récurrent"
+        }
+      },
+      "recurring_edit": {
+        "title": "Modifier un frais récurrent",
+        "description": "Indiquez le coût prévu et sa période de validité. Ce n’est pas une facture fournisseur.",
+        "data": {
+          "title": "Nom",
+          "amount": "Montant",
+          "frequency": "Fréquence",
+          "start_date": "Date de début (YYYY-MM-DD)",
+          "end_date": "Date de fin exclue (YYYY-MM-DD)",
+          "enabled": "Activé"
+        }
+      },
+      "tariff_pick": {
+        "title": "Prix et tarifs",
+        "description": "Ajoutez un tarif ou vérifiez un changement futur de prix. Les prix historiques ne sont pas réécrits.",
+        "data": {
+          "object": "Choisir un tarif"
+        }
+      },
+      "tariff_edit": {
+        "title": "Configurer le prix",
+        "description": "{scope}. Utilisez les dates YYYY-MM-DD. Un remplacement commence dans le futur ; les anciennes données sont conservées. La conversion de facturation est facultative.",
+        "data": {
+          "carrier": "Ressource",
+          "unit": "Unité de consommation",
+          "role": "Sens du tarif",
+          "rate": "Prix par unité",
+          "quality": "Qualité du prix",
+          "start_date": "Valide à partir du",
+          "end_date": "Valide jusqu’au (exclu)",
+          "billing_unit": "Autre unité de facturation (facultatif)",
+          "billing_units_per_unit": "Unités facturées par unité consommée (facultatif)"
+        }
+      },
+      "expert_pick": {
+        "title": "YAML expert",
+        "description": "Choisissez un objet existant pour modifier sa configuration, ou saisissez un nouvel objet.",
+        "data": {
+          "object": "Objet de configuration"
+        }
+      }
+    },
+    "error": {
+      "invalid_configuration": "Configuration invalide ou non prise en charge. Vérifiez les champs."
+    },
+    "abort": {
+      "configuration_unavailable": "La configuration Finance n’est pas disponible.",
+      "export_complete": "Configuration exportée. Aucune modification.",
+      "review_cancelled": "Vérification annulée. Aucune modification.",
+      "configuration_changed": "Configuration modifiée ou devenue invalide. Vérifiez à nouveau.",
+      "configuration_saved": "Configuration enregistrée et vérifiée.",
+      "verification_pending": "Réponse d’enregistrement reçue ; vérification en attente. Rouvrez les paramètres."
+    }
+  }
+}

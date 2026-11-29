@@ -170,6 +170,10 @@
         "limit": {
           "name": "Limit",
           "description": "Maximum number of movements"
+        },
+        "before": {
+          "name": "History continuation",
+          "description": "Exact source and occurrence identity of the last returned record."
         }
       }
     },
@@ -190,17 +194,141 @@
           "description": "Three-letter reporting currency."
         }
       }
+    },
+    "get_usage_history": {
+      "name": "Get usage history",
+      "description": "Read recent consumption, purchase and expense records.",
+      "fields": {
+        "site": {
+          "name": "Site",
+          "description": "Configured site"
+        },
+        "currency": {
+          "name": "Currency",
+          "description": "Reporting currency"
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "Maximum number of records"
+        },
+        "before": {
+          "name": "History continuation",
+          "description": "Exact source and occurrence identity of the last returned record."
+        }
+      }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Finance dashboard card",
-        "description": "Optional Finance card; the ledger remains active when disabled.",
+        "title": "Finance settings",
+        "description": "Choose a task. Expert YAML is optional.",
+        "menu_options": {
+          "reporting": "Household settings",
+          "recurring_pick": "Recurring costs",
+          "tariff_pick": "Prices and tariffs",
+          "dashboard": "Dashboard display",
+          "export": "Export configuration",
+          "expert_pick": "Expert YAML"
+        }
+      },
+      "reporting": {
+        "title": "Reporting scope",
+        "description": "Edit the household reporting scope. Existing history is preserved.",
+        "data": {
+          "site": "Site",
+          "currency": "Currency"
+        }
+      },
+      "yaml": {
+        "title": "Expert YAML",
+        "description": "Enter one reporting, recurring, tariff, tariff_provider, supplier_provider, tariff_output, counter, allocation, condition or stock_minimum object. Only reviewed values change. For existing objects use Export configuration to start from exact current values.",
+        "data": {
+          "yaml_text": "YAML configuration"
+        }
+      },
+      "export": {
+        "title": "Export one configuration object",
+        "data": {
+          "object": "Configuration object"
+        }
+      },
+      "export_result": {
+        "title": "Current configuration",
+        "description": "```yaml\n{yaml}\n```\nCopy this document to edit it through Expert YAML."
+      },
+      "review": {
+        "title": "Review configuration change",
+        "description": "Before:\n\n{before}\n\nAfter:\n\n{after}\n\nConfirm to save the reviewed values.",
+        "data": {
+          "confirm": "Confirm reviewed change"
+        }
+      },
+      "dashboard": {
+        "title": "Dashboard display",
+        "description": "The ledger remains active if the dashboard card is disabled.",
         "data": {
           "enable_ux": "Enable bundled dashboard card"
         }
+      },
+      "recurring_pick": {
+        "title": "Recurring costs",
+        "data": {
+          "object": "Choose a recurring charge"
+        }
+      },
+      "recurring_edit": {
+        "title": "Edit recurring charge",
+        "description": "Enter the planned cost and its effective dates. This is not a supplier invoice.",
+        "data": {
+          "title": "Name",
+          "amount": "Amount",
+          "frequency": "Frequency",
+          "start_date": "Start date (YYYY-MM-DD)",
+          "end_date": "End date (exclusive, YYYY-MM-DD)",
+          "enabled": "Enabled"
+        }
+      },
+      "tariff_pick": {
+        "title": "Prices and tariffs",
+        "description": "Add a household tariff or review a future price change. Recorded prices are not rewritten.",
+        "data": {
+          "object": "Choose a tariff"
+        }
+      },
+      "tariff_edit": {
+        "title": "Configure price",
+        "description": "{scope}. Use dates in YYYY-MM-DD format. A replacement begins in the future; old evidence is retained. Billing conversion is optional.",
+        "data": {
+          "carrier": "Resource",
+          "unit": "Consumption unit",
+          "role": "Price direction",
+          "rate": "Price per unit",
+          "quality": "Price evidence",
+          "start_date": "Effective from",
+          "end_date": "Effective until (exclusive)",
+          "billing_unit": "Different billing unit (optional)",
+          "billing_units_per_unit": "Billing units per consumption unit (optional)"
+        }
+      },
+      "expert_pick": {
+        "title": "Expert YAML",
+        "description": "Choose one existing object to edit its current configuration, or enter a new object.",
+        "data": {
+          "object": "Configuration object"
+        }
       }
+    },
+    "error": {
+      "invalid_configuration": "Invalid or unsupported configuration. Check the supplied fields."
+    },
+    "abort": {
+      "configuration_unavailable": "Finance configuration is not available.",
+      "export_complete": "Configuration exported. No change was made.",
+      "review_cancelled": "Review cancelled. No change was made.",
+      "configuration_changed": "Configuration changed or is no longer valid. Open a new review.",
+      "configuration_saved": "Configuration saved and verified.",
+      "verification_pending": "Save response received, but verification is pending. Reopen Settings."
     }
   },
   "title": "Robotix Finance"
