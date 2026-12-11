@@ -88,6 +88,12 @@ get_period:
     include_tariffs:
       selector:
         boolean: {}
+    include_trend:
+      selector:
+        boolean: {}
+    include_domain_history:
+      selector:
+        boolean: {}
     include_comparisons:
       selector:
         boolean: {}
@@ -100,6 +106,9 @@ get_period:
 
 get_inventory:
   fields:
+    include_replenishment:
+      selector:
+        boolean: {}
     owner:
       selector:
         text: {}
