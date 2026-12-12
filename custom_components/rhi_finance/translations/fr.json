@@ -19,9 +19,16 @@
           "reporting": "Paramètres du foyer",
           "recurring_pick": "Frais récurrents",
           "tariff_pick": "Prix et tarifs",
+          "tariff_sources": "Sources de prix",
+          "supplier_sources": "Sources fournisseurs",
+          "tariff_outputs": "Capteurs de prix natifs",
+          "meter_pick": "Sources de mesure",
+          "stock_minimum_pick": "Seuils de stock",
+          "condition_pick": "Conditions financières",
           "dashboard": "Affichage du tableau de bord",
           "expert_pick": "YAML expert",
-          "export": "Exporter la configuration"
+          "export": "Exporter la configuration",
+          "allocation_pick": "Groupes d’allocation"
         }
       },
       "reporting": {
@@ -71,14 +78,17 @@
       },
       "recurring_edit": {
         "title": "Modifier un frais récurrent",
-        "description": "Indiquez le coût prévu et sa période de validité. Ce n’est pas une facture fournisseur.",
+        "description": "Indiquez le coût prévu et sa période de validité. Ce n’est pas une facture fournisseur. {scope}",
         "data": {
           "title": "Nom",
           "amount": "Montant",
           "frequency": "Fréquence",
           "start_date": "Date de début (YYYY-MM-DD)",
           "end_date": "Date de fin exclue (YYYY-MM-DD)",
-          "enabled": "Activé"
+          "enabled": "Activé",
+          "component": "Type de frais contractuels (facultatif)",
+          "carrier": "Ressource",
+          "contract_id": "ID du contrat"
         }
       },
       "tariff_pick": {
@@ -100,7 +110,9 @@
           "start_date": "Valide à partir du",
           "end_date": "Valide jusqu’au (exclu)",
           "billing_unit": "Autre unité de facturation (facultatif)",
-          "billing_units_per_unit": "Unités facturées par unité consommée (facultatif)"
+          "billing_units_per_unit": "Unités facturées par unité consommée (facultatif)",
+          "owner": "Domaine (facultatif)",
+          "asset_id": "ID de l'actif (facultatif)"
         }
       },
       "expert_pick": {
@@ -108,6 +120,102 @@
         "description": "Choisissez un objet existant pour modifier sa configuration, ou saisissez un nouvel objet.",
         "data": {
           "object": "Objet de configuration"
+        }
+      },
+      "tariff_sources": {
+        "title": "Sources de prix",
+        "description": "Sélectionnez une source de prix. + approuve une source qualifiée ; − retire une approbation existante. Vérifiez avant d’enregistrer.",
+        "data": {
+          "object": "Source de prix"
+        }
+      },
+      "supplier_sources": {
+        "title": "Sources fournisseurs",
+        "description": "Sélectionnez une source fournisseur. + approuve une source qualifiée ; − retire une approbation existante. Vérifiez avant d’enregistrer.",
+        "data": {
+          "object": "Source fournisseur"
+        }
+      },
+      "tariff_outputs": {
+        "title": "Capteurs de prix natifs",
+        "description": "Sélectionnez un périmètre tarifaire configuré. + active un capteur de prix natif ; − le désactive. Vérifiez avant d’enregistrer.",
+        "data": {
+          "object": "Capteur de prix"
+        }
+      },
+      "stock_minimum_pick": {
+        "title": "Seuils de stock",
+        "description": "Choisissez un article existant. Aucun mouvement de stock n’est modifié.",
+        "data": {
+          "object": "Article en stock"
+        }
+      },
+      "stock_minimum_edit": {
+        "title": "Modifier le seuil de stock",
+        "description": "{stock}. Saisissez la quantité minimale ou laissez le champ vide pour la supprimer.",
+        "data": {
+          "minimum": "Quantité minimale"
+        }
+      },
+      "condition_pick": {
+        "title": "Conditions financières",
+        "description": "Choisissez une condition existante ou créez-en une par type.",
+        "data": {
+          "object": "Condition"
+        }
+      },
+      "condition_edit": {
+        "title": "Configurer la condition",
+        "description": "{condition} · {scope}. Vérifiez avant d’enregistrer. L’envoi est configuré séparément dans Notifications.",
+        "data": {
+          "choice": "Source ou périmètre",
+          "period": "Période de rapport",
+          "carrier": "Ressource",
+          "threshold": "Seuil",
+          "lead_days": "Délai (jours)",
+          "enabled": "Activée"
+        }
+      },
+      "meter_pick": {
+        "title": "Sources de mesure",
+        "description": "Choisissez un compteur configuré ou une nouvelle source qualifiée.",
+        "data": {
+          "object": "Compteur"
+        }
+      },
+      "meter_edit": {
+        "title": "Configurer le compteur",
+        "description": "{meter} · {scope} · {detail}. L’historique est conservé ; le remplacement établit une nouvelle valeur de référence. Vérifiez avant d’enregistrer.",
+        "data": {
+          "action": "Action sur le compteur",
+          "carrier": "Ressource",
+          "role": "Sens de mesure",
+          "owner": "Domaine (facultatif)",
+          "asset_id": "Équipement (facultatif)",
+          "validity_registry_id": "Capteur de validité (facultatif)",
+          "validity_state": "État valide"
+        }
+      },
+      "allocation_pick": {
+        "title": "Groupes d’allocation",
+        "description": "Consultez un groupe configuré ou créez un groupe réel ou prévisionnel.",
+        "data": {
+          "object": "Groupe"
+        }
+      },
+      "allocation_detail": {
+        "title": "{title}",
+        "description": "{scope}\n\nDu : {start}\nAu : {end}\n\n{members}\n\nLes groupes existants sont immuables."
+      },
+      "allocation_edit": {
+        "title": "Créer un groupe d’allocation",
+        "description": "Allocation {kind} · {scope}. Sélectionnez des sources distinctes de même domaine, ressource et unité.",
+        "data": {
+          "title": "Nom du groupe",
+          "start_date": "Date de début (AAAA-MM-JJ)",
+          "end_date": "Date de fin (AAAA-MM-JJ)",
+          "members": "Sources qualifiées",
+          "confirmed_disjoint": "Confirmer que les sources ne se chevauchent pas"
         }
       }
     },
@@ -120,7 +228,13 @@
       "review_cancelled": "Vérification annulée. Aucune modification.",
       "configuration_changed": "Configuration modifiée ou devenue invalide. Vérifiez à nouveau.",
       "configuration_saved": "Configuration enregistrée et vérifiée.",
-      "verification_pending": "Réponse d’enregistrement reçue ; vérification en attente. Rouvrez les paramètres."
+      "verification_pending": "Réponse d’enregistrement reçue ; vérification en attente. Rouvrez les paramètres.",
+      "no_source_choices": "Aucune source ou aucun capteur de prix configuré ou actuellement qualifié n’est disponible.",
+      "no_stock_choices": "Aucun article dans le périmètre de rapport configuré.",
+      "no_condition_choices": "Aucune source ou aucun périmètre qualifié n’est disponible pour cette condition.",
+      "no_meter_choices": "Aucun compteur configuré ou actuellement qualifié n’est disponible.",
+      "no_allocation_choices": "Au moins deux sources d’allocation qualifiées sont requises.",
+      "allocation_view_complete": "Groupe consulté. Aucune modification effectuée."
     }
   }
 }

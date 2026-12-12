@@ -19,9 +19,16 @@
           "reporting": "Woninginstellingen",
           "recurring_pick": "Terugkerende kosten",
           "tariff_pick": "Prijzen en tarieven",
+          "tariff_sources": "Prijsbronnen",
+          "supplier_sources": "Leveranciersbronnen",
+          "tariff_outputs": "Native prijssensoren",
+          "meter_pick": "Meterbronnen",
+          "stock_minimum_pick": "Minimumvoorraad",
+          "condition_pick": "Financiële voorwaarden",
           "dashboard": "Dashboardweergave",
           "expert_pick": "Expert YAML",
-          "export": "Configuratie exporteren"
+          "export": "Configuratie exporteren",
+          "allocation_pick": "Allocatiegroepen"
         }
       },
       "reporting": {
@@ -71,14 +78,17 @@
       },
       "recurring_edit": {
         "title": "Terugkerende kost bewerken",
-        "description": "Vul de geplande kost en geldigheidsperiode in. Dit is geen leveranciersfactuur.",
+        "description": "Vul de geplande kost en geldigheidsperiode in. Dit is geen leveranciersfactuur. {scope}",
         "data": {
           "title": "Naam",
           "amount": "Bedrag",
           "frequency": "Frequentie",
           "start_date": "Startdatum (YYYY-MM-DD)",
           "end_date": "Einddatum exclusief (YYYY-MM-DD)",
-          "enabled": "Actief"
+          "enabled": "Actief",
+          "component": "Contractkosttype (optioneel)",
+          "carrier": "Resource",
+          "contract_id": "Contract-ID"
         }
       },
       "tariff_pick": {
@@ -100,7 +110,9 @@
           "start_date": "Geldig vanaf",
           "end_date": "Geldig tot (exclusief)",
           "billing_unit": "Andere facturatie-eenheid (optioneel)",
-          "billing_units_per_unit": "Facturatie-eenheden per verbruikseenheid (optioneel)"
+          "billing_units_per_unit": "Facturatie-eenheden per verbruikseenheid (optioneel)",
+          "owner": "Domein (optioneel)",
+          "asset_id": "Asset-ID (optioneel)"
         }
       },
       "expert_pick": {
@@ -108,6 +120,102 @@
         "description": "Kies een bestaand object om de actuele configuratie te bewerken, of voer een nieuw object in.",
         "data": {
           "object": "Configuratieobject"
+        }
+      },
+      "tariff_sources": {
+        "title": "Prijsbronnen",
+        "description": "Selecteer één prijsbron. + keurt een gekwalificeerde bron goed; − trekt een bestaande goedkeuring in. Controleer vóór het opslaan.",
+        "data": {
+          "object": "Prijsbron"
+        }
+      },
+      "supplier_sources": {
+        "title": "Leveranciersbronnen",
+        "description": "Selecteer één leveranciersbron. + keurt een gekwalificeerde bron goed; − trekt een bestaande goedkeuring in. Controleer vóór het opslaan.",
+        "data": {
+          "object": "Leveranciersbron"
+        }
+      },
+      "tariff_outputs": {
+        "title": "Native prijssensoren",
+        "description": "Selecteer één geconfigureerde prijsscope. + activeert een native prijssensor; − deactiveert deze. Controleer vóór het opslaan.",
+        "data": {
+          "object": "Prijssensor"
+        }
+      },
+      "stock_minimum_pick": {
+        "title": "Minimumvoorraad",
+        "description": "Kies een bestaand voorraaditem. Voorraadbewegingen worden niet gewijzigd.",
+        "data": {
+          "object": "Voorraaditem"
+        }
+      },
+      "stock_minimum_edit": {
+        "title": "Minimumvoorraad bewerken",
+        "description": "{stock}. Vul de minimumhoeveelheid in of laat leeg om ze te wissen.",
+        "data": {
+          "minimum": "Minimumhoeveelheid"
+        }
+      },
+      "condition_pick": {
+        "title": "Financiële voorwaarden",
+        "description": "Kies een bestaande voorwaarde of maak er een per type aan.",
+        "data": {
+          "object": "Voorwaarde"
+        }
+      },
+      "condition_edit": {
+        "title": "Voorwaarde instellen",
+        "description": "{condition} · {scope}. Controleer vóór het opslaan. Bezorging wordt apart ingesteld in Notifications.",
+        "data": {
+          "choice": "Bron of bereik",
+          "period": "Rapporteringsperiode",
+          "carrier": "Middel",
+          "threshold": "Drempel",
+          "lead_days": "Voorlooptijd (dagen)",
+          "enabled": "Actief"
+        }
+      },
+      "meter_pick": {
+        "title": "Meterbronnen",
+        "description": "Kies een geconfigureerde meter of een gekwalificeerde nieuwe bron.",
+        "data": {
+          "object": "Meter"
+        }
+      },
+      "meter_edit": {
+        "title": "Meter instellen",
+        "description": "{meter} · {scope} · {detail}. De historiek blijft behouden; een vervanging legt een nieuwe beginwaarde vast. Controleer vóór het opslaan.",
+        "data": {
+          "action": "Meteractie",
+          "carrier": "Middel",
+          "role": "Meetrichting",
+          "owner": "Domein (optioneel)",
+          "asset_id": "Asset (optioneel)",
+          "validity_registry_id": "Geldigheidssensor (optioneel)",
+          "validity_state": "Geldige toestand"
+        }
+      },
+      "allocation_pick": {
+        "title": "Allocatiegroepen",
+        "description": "Bekijk een bestaande groep of maak een actuele of voorspelde groep aan.",
+        "data": {
+          "object": "Groep"
+        }
+      },
+      "allocation_detail": {
+        "title": "{title}",
+        "description": "{scope}\n\nVan: {start}\nTot: {end}\n\n{members}\n\nBestaande groepen zijn onveranderlijk."
+      },
+      "allocation_edit": {
+        "title": "Allocatiegroep aanmaken",
+        "description": "{kind} allocatie · {scope}. Selecteer verschillende bronnen van hetzelfde domein, dezelfde hulpbron en eenheid.",
+        "data": {
+          "title": "Groepsnaam",
+          "start_date": "Begindatum (JJJJ-MM-DD)",
+          "end_date": "Einddatum (JJJJ-MM-DD)",
+          "members": "Gekwalificeerde bronnen",
+          "confirmed_disjoint": "Bevestig dat de bronnen niet overlappen"
         }
       }
     },
@@ -120,7 +228,13 @@
       "review_cancelled": "Controle geannuleerd. Niets gewijzigd.",
       "configuration_changed": "Configuratie gewijzigd of niet meer geldig. Controleer opnieuw.",
       "configuration_saved": "Configuratie opgeslagen en geverifieerd.",
-      "verification_pending": "Opslagantwoord ontvangen; verificatie is nog nodig. Open Instellingen opnieuw."
+      "verification_pending": "Opslagantwoord ontvangen; verificatie is nog nodig. Open Instellingen opnieuw.",
+      "no_source_choices": "Er zijn geen geconfigureerde of momenteel gekwalificeerde bronnen of prijssensoren beschikbaar.",
+      "no_stock_choices": "Geen voorraaditems binnen het ingestelde rapporteringsbereik.",
+      "no_condition_choices": "Er is geen gekwalificeerde bron of bereik beschikbaar voor deze voorwaarde.",
+      "no_meter_choices": "Er zijn geen geconfigureerde of momenteel gekwalificeerde meters beschikbaar.",
+      "no_allocation_choices": "Minstens twee gekwalificeerde allocatiebronnen zijn nodig.",
+      "allocation_view_complete": "Groep bekeken. Er is niets gewijzigd."
     }
   }
 }

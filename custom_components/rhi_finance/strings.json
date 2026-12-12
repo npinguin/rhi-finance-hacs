@@ -227,9 +227,16 @@
           "reporting": "Household settings",
           "recurring_pick": "Recurring costs",
           "tariff_pick": "Prices and tariffs",
+          "tariff_sources": "Price sources",
+          "supplier_sources": "Supplier sources",
+          "tariff_outputs": "Native price sensors",
+          "meter_pick": "Meter sources",
+          "stock_minimum_pick": "Stock minimums",
+          "condition_pick": "Financial conditions",
           "dashboard": "Dashboard display",
           "export": "Export configuration",
-          "expert_pick": "Expert YAML"
+          "expert_pick": "Expert YAML",
+          "allocation_pick": "Allocation groups"
         }
       },
       "reporting": {
@@ -279,14 +286,17 @@
       },
       "recurring_edit": {
         "title": "Edit recurring charge",
-        "description": "Enter the planned cost and its effective dates. This is not a supplier invoice.",
+        "description": "Enter the planned cost and its effective dates. This is not a supplier invoice. {scope}",
         "data": {
           "title": "Name",
           "amount": "Amount",
           "frequency": "Frequency",
           "start_date": "Start date (YYYY-MM-DD)",
           "end_date": "End date (exclusive, YYYY-MM-DD)",
-          "enabled": "Enabled"
+          "enabled": "Enabled",
+          "component": "Contract charge type (optional)",
+          "carrier": "Resource",
+          "contract_id": "Contract ID"
         }
       },
       "tariff_pick": {
@@ -308,7 +318,9 @@
           "start_date": "Effective from",
           "end_date": "Effective until (exclusive)",
           "billing_unit": "Different billing unit (optional)",
-          "billing_units_per_unit": "Billing units per consumption unit (optional)"
+          "billing_units_per_unit": "Billing units per consumption unit (optional)",
+          "owner": "Domain (optional)",
+          "asset_id": "Asset ID (optional)"
         }
       },
       "expert_pick": {
@@ -316,6 +328,102 @@
         "description": "Choose one existing object to edit its current configuration, or enter a new object.",
         "data": {
           "object": "Configuration object"
+        }
+      },
+      "tariff_sources": {
+        "title": "Price sources",
+        "description": "Select one price source. + approves a qualified source; − revokes an existing approval. Review before saving.",
+        "data": {
+          "object": "Price source"
+        }
+      },
+      "supplier_sources": {
+        "title": "Supplier sources",
+        "description": "Select one supplier source. + approves a qualified source; − revokes an existing approval. Review before saving.",
+        "data": {
+          "object": "Supplier source"
+        }
+      },
+      "tariff_outputs": {
+        "title": "Native price sensors",
+        "description": "Select one configured price scope. + enables a native price sensor; − disables it. Review before saving.",
+        "data": {
+          "object": "Price sensor"
+        }
+      },
+      "stock_minimum_pick": {
+        "title": "Stock minimums",
+        "description": "Choose an existing stock item. No stock movements are changed.",
+        "data": {
+          "object": "Stock item"
+        }
+      },
+      "stock_minimum_edit": {
+        "title": "Edit stock minimum",
+        "description": "{stock}. Enter the minimum quantity or leave empty to clear it.",
+        "data": {
+          "minimum": "Minimum quantity"
+        }
+      },
+      "condition_pick": {
+        "title": "Financial conditions",
+        "description": "Choose an existing condition or create one by type.",
+        "data": {
+          "object": "Condition"
+        }
+      },
+      "condition_edit": {
+        "title": "Configure condition",
+        "description": "{condition} · {scope}. Review before saving. Delivery is configured separately in Notifications.",
+        "data": {
+          "choice": "Source or scope",
+          "period": "Reporting period",
+          "carrier": "Resource",
+          "threshold": "Threshold",
+          "lead_days": "Lead time (days)",
+          "enabled": "Enabled"
+        }
+      },
+      "meter_pick": {
+        "title": "Meter sources",
+        "description": "Choose a configured meter or a qualified new source.",
+        "data": {
+          "object": "Meter"
+        }
+      },
+      "meter_edit": {
+        "title": "Configure meter",
+        "description": "{meter} · {scope} · {detail}. Existing history is retained; replacement establishes a new baseline. Review before saving.",
+        "data": {
+          "action": "Meter action",
+          "carrier": "Resource",
+          "role": "Measurement direction",
+          "owner": "Domain (optional)",
+          "asset_id": "Asset (optional)",
+          "validity_registry_id": "Validity sensor (optional)",
+          "validity_state": "Valid state"
+        }
+      },
+      "allocation_pick": {
+        "title": "Allocation groups",
+        "description": "View a configured group or create an actual or forecast group.",
+        "data": {
+          "object": "Group"
+        }
+      },
+      "allocation_detail": {
+        "title": "{title}",
+        "description": "{scope}\n\nFrom: {start}\nUntil: {end}\n\n{members}\n\nExisting groups are immutable."
+      },
+      "allocation_edit": {
+        "title": "Create allocation group",
+        "description": "{kind} allocation · {scope}. Select distinct sources of the same domain, resource and unit.",
+        "data": {
+          "title": "Group name",
+          "start_date": "Start date (YYYY-MM-DD)",
+          "end_date": "End date (YYYY-MM-DD)",
+          "members": "Qualified sources",
+          "confirmed_disjoint": "Confirm sources do not overlap"
         }
       }
     },
@@ -328,7 +436,13 @@
       "review_cancelled": "Review cancelled. No change was made.",
       "configuration_changed": "Configuration changed or is no longer valid. Open a new review.",
       "configuration_saved": "Configuration saved and verified.",
-      "verification_pending": "Save response received, but verification is pending. Reopen Settings."
+      "verification_pending": "Save response received, but verification is pending. Reopen Settings.",
+      "no_source_choices": "No configured or currently qualified sources or price sensors are available.",
+      "no_stock_choices": "No stock items in the configured reporting scope.",
+      "no_condition_choices": "No qualified source or scope is available for this condition.",
+      "no_meter_choices": "No configured or currently qualified meters are available.",
+      "no_allocation_choices": "At least two qualified allocation sources are required.",
+      "allocation_view_complete": "Group viewed. No change was made."
     }
   },
   "title": "Robotix Finance"

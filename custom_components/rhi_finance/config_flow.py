@@ -7,12 +7,13 @@ import yaml
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, SelectSelector, SelectSelectorConfig
 from .frontend import OPTION
 from . import DOMAIN
 from .ha_runtime import _json
 from .ledger import counter_configuration
-from .model import finance_condition
+from .model import finance_condition, FINANCE_CONDITION_TITLES
 
 
 class _StrictYamlLoader(yaml.SafeLoader):
@@ -78,6 +79,16 @@ def _minimum_scope(request):
 
 def _allocation_identity(row):
     return row["site_id"],row["group_id"]
+
+
+def _tariff_scope_label(row):
+    """Distinguish household, domain and asset attribution using configured scope."""
+    return " / ".join(row[key] for key in ("site_id","owner","asset_id") if row.get(key))
+
+
+def _tariff_choice_label(row):
+    return " · ".join((_tariff_scope_label(row),row["carrier"],row["unit"],row["role"],
+                       row["start_date"]+" – "+row["end_date"]))
 
 
 def _tariff_input(row):
@@ -306,7 +317,8 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self,user_input=None):
         """Native task menu, matching MultiCharge; no parallel resident wizard."""
         return self.async_show_menu(step_id="init",
-            menu_options=["reporting","recurring_pick","tariff_pick","dashboard","expert_pick","export"])
+            menu_options=["reporting","recurring_pick","tariff_pick","tariff_sources","supplier_sources",
+                          "tariff_outputs","meter_pick","stock_minimum_pick","condition_pick","allocation_pick","dashboard","expert_pick","export"])
 
     async def async_step_dashboard(self,user_input=None):
         if user_input is not None:
@@ -352,17 +364,28 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
             if user_input is not None:
                 values={**prior,**user_input,**scope,"plan_id":self._recurring_id,
                         "owner":prior.get("owner","finance"),"asset_id":prior.get("asset_id",self._recurring_id)}
+                keys=("component","carrier","contract_id")
+                if not prior:
+                    charge={key:str(values.pop(key,"")).strip() for key in keys}
+                    if any(charge.values()):
+                        values.update(charge)
                 return await self._prepare({"recurring":values})
         except (ValueError,TypeError,KeyError,AttributeError):
             errors["base"]="invalid_configuration"
         values={**prior,**(user_input or {})}
+        contract_fields={} if prior else {
+            vol.Optional("component",default=values.get("component","")):vol.In(["","fixed","capacity","tax","other"]),
+            vol.Optional("carrier",default=values.get("carrier","")):str,
+            vol.Optional("contract_id",default=values.get("contract_id","")):str}
         return self.async_show_form(step_id="recurring_edit",errors=errors,data_schema=vol.Schema({
             vol.Required("title",default=values.get("title","")):str,
             vol.Required("amount",default=values.get("amount","")):str,
             vol.Required("frequency",default=values.get("frequency","monthly")):vol.In(["monthly","yearly"]),
             vol.Required("start_date",default=values.get("start_date",date.today().isoformat())):str,
             vol.Required("end_date",default=values.get("end_date","")):str,
-            vol.Required("enabled",default=values.get("enabled",True)):bool}))
+            vol.Required("enabled",default=values.get("enabled",True)):bool,
+            **contract_fields}),
+            description_placeholders={"scope":" · ".join(prior.get(k,"") for k in ("component","carrier","contract_id") if prior.get(k))})
 
     def _tariff_choices(self):
         scope=self._household_scope()
@@ -382,8 +405,7 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
                 return await self.async_step_tariff_edit()
             return self.async_show_form(step_id="tariff_pick",data_schema=vol.Schema({
                 vol.Required("object",default="new"):vol.In({"new":"Add a household tariff",
-                    **{key:q["carrier"]+" · "+q["role"]+" · "+q["start_date"]+" – "+q["end_date"]
-                       for key,q in choices.items()}})}))
+                    **{key:_tariff_choice_label(q) for key,q in choices.items()}})}))
         except (ValueError,TypeError,KeyError,AttributeError):
             return self.async_abort(reason="configuration_unavailable")
 
@@ -399,6 +421,14 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
                 if prior:
                     values.update({key:prior[key] for key in ("carrier","unit","role","owner","asset_id") if key in prior})
                     values["replace_tariff_id"]=prior["tariff_id"]
+                if not prior:
+                    for key in ("owner","asset_id"):
+                        if not values.get(key,"").strip():
+                            values.pop(key,None)
+                        else:
+                            values[key]=values[key].strip()
+                    if values.get("asset_id") and not values.get("owner"):
+                        raise ValueError("An asset requires its owning domain")
                 if not values.get("billing_unit") and not values.get("billing_units_per_unit"):
                     values.pop("billing_unit",None)
                     values.pop("billing_units_per_unit",None)
@@ -412,7 +442,9 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
         identity={} if prior else {
             vol.Required("carrier",default=values.get("carrier","")):str,
             vol.Required("unit",default=values.get("unit","")):str,
-            vol.Required("role",default=values.get("role","supply")):vol.In(["supply","export","allocation","replenishment"])}
+            vol.Required("role",default=values.get("role","supply")):vol.In(["supply","export","allocation","replenishment"]),
+            vol.Optional("owner",default=values.get("owner","")):str,
+            vol.Optional("asset_id",default=values.get("asset_id","")):str}
         return self.async_show_form(step_id="tariff_edit",errors=errors,data_schema=vol.Schema({
             **identity,
             vol.Required("rate",default=values.get("rate","")):str,
@@ -421,16 +453,602 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
             vol.Required("end_date",default=values.get("end_date","")):str,
             vol.Optional("billing_unit",default=values.get("billing_unit","")):str,
             vol.Optional("billing_units_per_unit",default=values.get("billing_units_per_unit","")):str}),
-            description_placeholders={"scope":prior["carrier"]+" · "+prior["unit"]+" · "+prior["role"] if prior else self._edit_scope["site"]})
+            description_placeholders={"scope":_tariff_choice_label(prior) if prior else self._edit_scope["site"]})
+
+    def _source_choices(self,kind):
+        """One native collection from the existing qualified Finance catalog."""
+        runtime=self._runtime()
+        snapshot=runtime.get_tariffs(**self._household_scope())
+        _,fields,_,flag,_=SOURCE_OBJECTS[kind]
+        if kind=="tariff_provider":
+            rows=snapshot["providers"]
+        elif kind=="supplier_provider":
+            rows=[{**{k:group[k] for k in fields},**option}
+                  for group in snapshot["supplier_proposal"]["groups"] for option in group["options"]]
+        else:
+            rows=snapshot["outputs"]
+        revision=snapshot["output_revision" if kind=="tariff_output" else "provider_revision"]
+        choices={}
+        for row in rows:
+            current=row[flag]
+            if not current and not row.get("available",True):
+                continue
+            patch={k:row[k] for k in fields if row.get(k) is not None}
+            if kind!="tariff_output":
+                patch["registry_id"]=row["registry_id"]
+            patch[flag]=not current
+            key=json.dumps([kind,*_object_scope(kind,patch)])
+            title=row.get("title")
+            label=" · ".join(v for v in (
+                ("−" if current else "+")+" "+(title or row.get("registry_id") or row["carrier"]),
+                _tariff_scope_label(row),row["currency"],
+                row["carrier"] if kind!="tariff_output" else None,
+                row.get("unit"),row.get("role"),row.get("basis")) if v)
+            choices[key]=dict(patch=patch,revision=revision,title=title,label=label)
+        # Identical friendly names are not evidence of identical registry sources.
+        labels=[choice["label"] for choice in choices.values()]
+        for choice in choices.values():
+            if labels.count(choice["label"])>1 and "registry_id" in choice["patch"]:
+                choice["label"]+=" · "+choice["patch"]["registry_id"]
+        return choices
+
+    async def _source_pick(self,kind,step_id,user_input):
+        errors={}
+        try:
+            choices=self._source_choices(kind)
+            if user_input is not None:
+                key=user_input["object"]
+                choice=choices.get(key)
+                if choice is None or choice!=self._source_opening.get(key):
+                    return self.async_abort(reason="configuration_changed")
+                self._source_title=choice["title"]
+                try:
+                    return await self._prepare({kind:choice["patch"]})
+                except (ValueError,TypeError,KeyError,AttributeError):
+                    errors["base"]="invalid_configuration"
+            self._source_opening=choices
+            if not choices:
+                return self.async_abort(reason="no_source_choices")
+            return self.async_show_form(step_id=step_id,errors=errors,data_schema=vol.Schema({
+                vol.Required("object"):vol.In({key:choice["label"] for key,choice in choices.items()})}))
+        except (ValueError,TypeError,KeyError,AttributeError):
+            return self.async_abort(reason="configuration_unavailable")
+
+    async def async_step_tariff_sources(self,user_input=None):
+        return await self._source_pick("tariff_provider","tariff_sources",user_input)
+
+    async def async_step_supplier_sources(self,user_input=None):
+        return await self._source_pick("supplier_provider","supplier_sources",user_input)
+
+    async def async_step_tariff_outputs(self,user_input=None):
+        return await self._source_pick("tariff_output","tariff_outputs",user_input)
+
+    async def _minimum_choices(self):
+        scope=self._household_scope()
+        inventory=await self._runtime().invoke("inventory",**scope)
+        choices={}
+        for row in inventory["items"]:
+            identity=dict(site=scope["site"],stock=row["stock_id"],owner=row["owner"],asset_id=row["asset_id"])
+            title=" · ".join((row.get("display_name") or row["carrier"],row["unit"],
+                             " / ".join((scope["site"],row["owner"],row["asset_id"]))))
+            choices[row["stock_id"]]=dict(identity=identity,title=title,unit=row["unit"],
+                                         minimum=_json(row["minimum_quantity"]))
+        return choices
+
+    async def async_step_stock_minimum_pick(self,user_input=None):
+        try:
+            choices=await self._minimum_choices()
+            if user_input is not None:
+                key=user_input["object"]
+                selected=choices.get(key)
+                if selected is None or selected!=self._minimum_opening.get(key):
+                    return self.async_abort(reason="configuration_changed")
+                self._minimum_item=selected
+                self._minimum_household_scope=self._household_scope()
+                return await self.async_step_stock_minimum_edit()
+            self._minimum_opening=choices
+            if not choices:
+                return self.async_abort(reason="no_stock_choices")
+            return self.async_show_form(step_id="stock_minimum_pick",data_schema=vol.Schema({
+                vol.Required("object"):vol.In({key:row["title"]+" · "+key if sum(
+                    item["title"]==row["title"] for item in choices.values())>1 else row["title"]
+                    for key,row in choices.items()})}))
+        except (ValueError,TypeError,KeyError,AttributeError):
+            return self.async_abort(reason="configuration_unavailable")
+
+    async def async_step_stock_minimum_edit(self,user_input=None):
+        errors={}
+        item=self._minimum_item
+        minimum="" if item["minimum"] is None else str(item["minimum"])
+        try:
+            if (self._household_scope()!=self._minimum_household_scope or
+                    (await self._minimum_choices()).get(item["identity"]["stock"])!=item):
+                return self.async_abort(reason="configuration_changed")
+            if user_input is not None:
+                minimum=user_input["minimum"].strip()
+                self._minimum_review_title=item["title"]
+                return await self._prepare({"stock_minimum":{**item["identity"],
+                    "minimum":minimum or None}})
+        except (ValueError,TypeError,KeyError,AttributeError):
+            errors["base"]="invalid_configuration"
+        return self.async_show_form(step_id="stock_minimum_edit",errors=errors,
+            description_placeholders={"stock":item["title"]},data_schema=vol.Schema({
+                vol.Required("minimum",default=minimum):str}))
+
+    async def _meter_catalog(self):
+        scope=self._household_scope()
+        catalog=await self._runtime().counter_settings(**scope)
+        choices={}
+        for row in catalog["sources"]:
+            choices["existing:"+row["registry_id"]]={
+                "config":_counter_input(row),"title":row.get("title") or row["carrier"],
+                "authority_review":row.get("authority_review") if row.get("authority_review_required") else None}
+        for row in catalog["available"]:
+            choices["new:"+row["registry_id"]]={"candidate":{k:row[k] for k in
+                ("registry_id","unit","state_class","suggested_owner","suggested_asset_id") if k in row},
+                "title":row["title"]}
+        return catalog,choices
+
+    def _meter_actions(self,item,catalog):
+        config=item["config"]
+        rid=config["registry_id"]
+        actions={}
+        if config["enabled"]:
+            actions["disable"]={"patch":{"registry_id":rid,"enabled":False},"label":"Disable"}
+            for row in catalog["available"]:
+                if (row["unit"]!=config["unit"] or row["registry_id"]==rid or
+                        (row.get("suggested_owner") and config.get("owner")!="ha_native" and
+                         (row["suggested_owner"],row.get("suggested_asset_id"))!=(config.get("owner"),config.get("asset_id")))):
+                    continue
+                actions["replace:"+row["registry_id"]]={"patch":{"registry_id":row["registry_id"],
+                    "replaces_registry_id":rid,"enabled":True},
+                    "label":"Replace with "+row["title"]+" · "+row["unit"]}
+        else:
+            actions["enable"]={"patch":{"registry_id":rid,"enabled":True},"label":"Enable"}
+            if not config.get("validity_registry_id"):
+                actions["guard"]={"patch":{"registry_id":rid,"enabled":False},"label":"Keep disabled / configure validity guard"}
+            review=item.get("authority_review") or {}
+            history=review.get("history") or {}
+            if review.get("available") and history.get("interval_count")==0:
+                claim=self._runtime().water_authority_claims().get(rid)
+                if (claim and claim.get("available") and not claim.get("review") and
+                        claim.get("validity_registry_id") and claim.get("validity_state") in ("on","off") and
+                        (claim["carrier"],claim["role"]) in (("water","supply"),("rainwater","nonfinancial"))):
+                    actions["authority"]={"patch":{"registry_id":rid,"enabled":True,
+                        **{k:claim[k] for k in ("carrier","role","validity_registry_id","validity_state")}},
+                        "label":"Correct reviewed water authority · "+claim["carrier"]+" · "+claim["role"]}
+        return actions
+
+    async def async_step_meter_pick(self,user_input=None):
+        try:
+            scope=self._household_scope()
+            catalog,choices=await self._meter_catalog()
+            if user_input is not None:
+                key=user_input["object"]
+                selected=choices.get(key)
+                if (selected is None or selected!=self._meter_opening.get(key) or
+                        catalog["revision"]!=self._meter_opening_revision or scope!=self._meter_opening_scope):
+                    return self.async_abort(reason="configuration_changed")
+                self._meter_key=key
+                self._meter_item=selected
+                self._meter_revision=catalog["revision"]
+                self._meter_scope=scope
+                return await self.async_step_meter_edit()
+            self._meter_opening=choices
+            self._meter_opening_revision=catalog["revision"]
+            self._meter_opening_scope=scope
+            if not choices:
+                return self.async_abort(reason="no_meter_choices")
+            labels={}
+            for key,row in choices.items():
+                values=row.get("config") or row["candidate"]
+                prefix=("✓" if values["enabled"] else "−") if "config" in row else "+"
+                labels[key]=prefix+" "+" · ".join(filter(None,(row["title"],values["unit"],
+                    values.get("carrier"),values.get("role"),values.get("owner"),values.get("asset_id"))))
+            for key,label in list(labels.items()):
+                if sum(value==label for value in labels.values())>1:
+                    labels[key]=label+" · "+key.split(":",1)[1]
+            return self.async_show_form(step_id="meter_pick",data_schema=vol.Schema({
+                vol.Required("object"):vol.In(labels)}))
+        except (ValueError,TypeError,KeyError,AttributeError):
+            return self.async_abort(reason="configuration_unavailable")
+
+    async def async_step_meter_edit(self,user_input=None):
+        errors={}
+        try:
+            catalog,choices=await self._meter_catalog()
+            item=self._meter_item
+            if (self._household_scope()!=self._meter_scope or catalog["revision"]!=self._meter_revision
+                    or choices.get(self._meter_key)!=item):
+                return self.async_abort(reason="configuration_changed")
+            config=item.get("config")
+            candidate=item.get("candidate")
+            fields={}
+            guards={row["registry_id"]:row["title"] for row in catalog["validity_sources"]}
+            actions=self._meter_actions(item,catalog) if config else {}
+            guard_editable=not config or not config["enabled"] and not config.get("validity_registry_id")
+            if user_input is not None:
+                if config:
+                    key=user_input["action"]
+                    action=actions.get(key)
+                    if action is None or action!=self._meter_actions_opening.get(key):
+                        return self.async_abort(reason="configuration_changed")
+                    patch=dict(action["patch"])
+                    self._meter_review_action=(key,action)
+                else:
+                    patch=dict(registry_id=candidate["registry_id"],**self._meter_scope,
+                               unit=candidate["unit"],carrier=user_input["carrier"].strip(),
+                               role=user_input["role"],enabled=True)
+                    owner,asset=(user_input.get(k,"").strip() for k in ("owner","asset_id"))
+                    if owner:
+                        patch["owner"]=owner
+                    if asset:
+                        patch["asset_id"]=asset
+                    self._meter_review_action=None
+                guard=user_input.get("validity_registry_id","")
+                if guard:
+                    if not guard_editable or guard not in guards or guard not in self._meter_guards_opening:
+                        return self.async_abort(reason="configuration_changed")
+                    if config and user_input["action"]=="authority":
+                        if (guard,user_input["validity_state"])!=(patch.get("validity_registry_id"),patch.get("validity_state")):
+                            errors["base"]="invalid_configuration"
+                    else:
+                        patch.update(validity_registry_id=guard,validity_state=user_input["validity_state"])
+                if config and user_input["action"]=="guard" and not guard:
+                    errors["base"]="invalid_configuration"
+                self._meter_review_guard=guard
+                if not errors:
+                    try:
+                        return await self._prepare({"counter":patch})
+                    except (ValueError,TypeError,KeyError,AttributeError):
+                        errors["base"]="invalid_configuration"
+            self._meter_actions_opening=actions
+            self._meter_guards_opening=guards
+            if config:
+                fields[vol.Required("action")]=vol.In({key:row["label"] for key,row in actions.items()})
+                values=config
+            else:
+                values=candidate
+                fields[vol.Required("carrier",default="")]=str
+                fields[vol.Required("role",default="supply")]=vol.In(["supply","export","allocation","nonfinancial"])
+                fields[vol.Required("owner",default=candidate.get("suggested_owner",""))]=str
+                fields[vol.Required("asset_id",default=candidate.get("suggested_asset_id",""))]=str
+            if guard_editable:
+                fields[vol.Required("validity_registry_id",default="")]=vol.In({"":"None",**guards})
+                fields[vol.Required("validity_state",default="on")]=vol.In(["on","off"])
+            detail=" · ".join(filter(None,(values["unit"],values.get("carrier"),values.get("role"),
+                values.get("owner"),values.get("asset_id"))))
+            return self.async_show_form(step_id="meter_edit",errors=errors,data_schema=vol.Schema(fields),
+                description_placeholders={"meter":item["title"],"scope":self._meter_scope["site"],"detail":detail})
+        except (ValueError,TypeError,KeyError,AttributeError):
+            return self.async_abort(reason="configuration_unavailable")
+
+    async def _condition_rows(self):
+        scope=self._household_scope()
+        rows=await self._runtime().invoke("finance_conditions",**scope)
+        return {row["config"]["condition_id"]:{"config":row["config"],"revision":row["revision"]}
+                for row in rows}
+
+    @staticmethod
+    def _condition_scope(row):
+        return {key:row[key] for key in ("owner","asset_id") if row.get(key)}
+
+    @staticmethod
+    def _condition_scope_label(row):
+        return " / ".join(row[key] for key in ("owner","asset_id") if row.get(key)) or "Household"
+
+    async def _condition_report(self,scope,**flags):
+        try:
+            return (await self.hass.services.async_call(DOMAIN,"get_period",{
+                **scope,"basis":"summary","period":"month",**flags},blocking=True,return_response=True))["result"]
+        except HomeAssistantError as exc:
+            raise ValueError("Condition source evidence unavailable") from exc
+
+    async def _condition_catalog(self,kind,prior=None):
+        """Use the same canonical read evidence as the optional Finance editor."""
+        scope=self._household_scope()
+        runtime=self._runtime()
+        choices={}
+        carriers=set()
+        def add(values,label):
+            key=json.dumps(values,sort_keys=True)
+            choices.setdefault(key,{"values":values,"label":label})
+        if kind in ("contract_expiry","tariff_change"):
+            tariffs=runtime.get_tariffs(**scope)
+            if kind=="contract_expiry":
+                for row in tariffs["quotes"]:
+                    values={**self._condition_scope(row),"reference_kind":"tariff","reference_id":row["tariff_id"]}
+                    add(values," · ".join((_tariff_choice_label(row),row["tariff_id"])))
+                for row in runtime.entry.options.get("recurring_costs",[]):
+                    if (row["site"],row["currency"])==(scope["site"],scope["currency"]):
+                        values={**self._condition_scope(row),"reference_kind":"recurring","reference_id":row["plan_id"]}
+                        add(values," · ".join((row["title"],row["end_date"],self._condition_scope_label(row))))
+                if prior:
+                    choices={key:row for key,row in choices.items()
+                             if self._condition_scope(row["values"])==self._condition_scope(prior)}
+                    retained={**self._condition_scope(prior),**{k:prior[k] for k in ("reference_kind","reference_id")}}
+                    add(retained,"Unavailable · "+prior["reference_id"])
+            else:
+                for row in [*tariffs["quotes"],*tariffs["providers"]]:
+                    if row["role"] not in ("supply","export","allocation"):
+                        continue
+                    values={**self._condition_scope(row),**{key:row[key] for key in ("carrier","unit","role")}}
+                    add(values," · ".join((row["carrier"],row["unit"],row["role"],self._condition_scope_label(row))))
+            return choices,carriers
+        if kind in ("stock_correction","stock_depletion"):
+            inventory=(await runtime.invoke("inventory",**scope))["items"]
+            forecasts=[]
+            if kind=="stock_depletion":
+                report=await self._condition_report(scope,include_next_forecast=True,include_forecast_sources=True)
+                forecasts=[*report.get("forecast_sources",[]),
+                           *(report.get("next_forecast") or {}).get("forecast_sources",[])]
+            for row in inventory:
+                values={**self._condition_scope(row),"stock_id":row["stock_id"]}
+                title=" · ".join((row.get("display_name") or row["carrier"],row["unit"],self._condition_scope_label(row)))
+                if kind=="stock_correction":
+                    add(values,title)
+                else:
+                    for source in forecasts:
+                        if source["role"]=="nonfinancial" and all(source[key]==row[key] for key in
+                                ("owner","asset_id","carrier","unit")):
+                            add({**values,"forecast_source_id":source["source_id"]},title+" · "+source["source_id"])
+            return choices,carriers
+        report=await self._condition_report(scope,include_asset_breakdown=True,include_next_forecast=True)
+        add({},"Household")
+        forecast=report.get("forecast") or {}
+        for projection in (report,forecast):
+            carriers.update(row["carrier"] for row in projection.get("resources",[]))
+            for row in [*projection.get("by_owner",[]),*projection.get("by_asset",[])]:
+                if row.get("owner"):
+                    add(self._condition_scope(row)," · ".join(filter(None,(row.get("label"),self._condition_scope_label(row)))))
+        for row in (await runtime.invoke("counter_sources"))["sources"]:
+            if (row["site"],row["currency"])!=(scope["site"],scope["currency"]):
+                continue
+            carriers.add(row["carrier"])
+            if row.get("owner"):
+                add(self._condition_scope(row),self._condition_scope_label(row))
+        for row in (await runtime.invoke("inventory",**scope))["items"]:
+            carriers.add(row["carrier"])
+            if row.get("owner"):
+                add(self._condition_scope(row)," · ".join((row.get("display_name") or row["carrier"],self._condition_scope_label(row))))
+        return choices,carriers
+
+    async def async_step_condition_pick(self,user_input=None):
+        try:
+            rows=await self._condition_rows()
+            if user_input is not None:
+                key=user_input["object"]
+                if key.startswith("new:") and key[4:] in FINANCE_CONDITION_TITLES:
+                    self._condition_id=uuid4().hex
+                    self._condition_kind=key[4:]
+                    self._condition_prior=None
+                elif key.startswith("existing:") and key[9:] in rows and rows[key[9:]]==self._condition_opening.get(key[9:]):
+                    self._condition_id=key[9:]
+                    self._condition_prior=rows[self._condition_id]
+                    self._condition_kind=self._condition_prior["config"]["kind"]
+                else:
+                    return self.async_abort(reason="configuration_changed")
+                self._condition_household_scope=self._household_scope()
+                self._condition_catalog_opening=None
+                return await self.async_step_condition_edit()
+            self._condition_opening=rows
+            choices={"new:"+kind:"+ "+title for kind,title in FINANCE_CONDITION_TITLES.items()}
+            for identifier,row in rows.items():
+                config=row["config"]
+                label=" · ".join(filter(None,(FINANCE_CONDITION_TITLES[config["kind"]],
+                    self._condition_scope_label(config),config.get("period"),config.get("carrier"),
+                    config.get("stock_id"),config.get("reference_id"),config.get("threshold"))))
+                choices["existing:"+identifier]=label
+            labels=list(choices.values())
+            for key,label in list(choices.items()):
+                if labels.count(label)>1:
+                    choices[key]=label+" · "+key.split(":",1)[1]
+            return self.async_show_form(step_id="condition_pick",data_schema=vol.Schema({
+                vol.Required("object"):vol.In(choices)}))
+        except (ValueError,TypeError,KeyError,AttributeError):
+            return self.async_abort(reason="configuration_unavailable")
+
+    async def async_step_condition_edit(self,user_input=None):
+        errors={}
+        prior=self._condition_prior
+        config=prior["config"] if prior else {}
+        kind=self._condition_kind
+        period_kinds=("actual_budget","forecast_budget","missing_valuation","period_summary")
+        threshold_kinds=("actual_budget","forecast_budget","stock_depletion","tariff_change","stock_correction")
+        selectable=not prior or kind=="contract_expiry"
+        fields={}
+        try:
+            scope=self._household_scope()
+            if (scope!=self._condition_household_scope or
+                    (await self._condition_rows()).get(self._condition_id)!=prior):
+                return self.async_abort(reason="configuration_changed")
+            choices,carriers=await self._condition_catalog(kind,config if prior else None) if selectable else ({},set())
+            if selectable and not choices:
+                return self.async_abort(reason="no_condition_choices")
+            if user_input is not None:
+                values={**config,**scope,"condition_id":self._condition_id,"kind":kind,
+                        "enabled":user_input["enabled"]}
+                if selectable:
+                    key=user_input["choice"]
+                    selected=choices.get(key)
+                    if selected is None or selected!=self._condition_catalog_opening.get(key):
+                        return self.async_abort(reason="configuration_changed")
+                    values.update(selected["values"])
+                    self._condition_review_choice=(key,selected)
+                else:
+                    self._condition_review_choice=None
+                if kind in period_kinds and not prior:
+                    values["period"]=user_input["period"]
+                    carrier=user_input["carrier"]
+                    if carrier:
+                        if carrier not in carriers:
+                            return self.async_abort(reason="configuration_changed")
+                        values["carrier"]=carrier
+                if kind in threshold_kinds:
+                    values["threshold"]=user_input["threshold"].strip()
+                if kind in ("stock_depletion","contract_expiry"):
+                    values["lead_days"]=user_input["lead_days"]
+                try:
+                    return await self._prepare({"condition":values})
+                except (ValueError,TypeError,KeyError,AttributeError):
+                    errors["base"]="invalid_configuration"
+            self._condition_catalog_opening=choices
+            if selectable:
+                options={key:row["label"] for key,row in choices.items()}
+                current=next((key for key,row in choices.items()
+                              if all(config.get(k)==v for k,v in row["values"].items())),None) if prior else None
+                field=vol.Required("choice",default=current) if current is not None else vol.Required("choice")
+                fields[field]=vol.In(options)
+            if kind in period_kinds and not prior:
+                fields[vol.Required("period",default="month")]=vol.In(["hour","day","week","month","year"])
+                fields[vol.Required("carrier",default="")]=vol.In({"":"All resources",**{c:c for c in sorted(carriers)}})
+            if kind in threshold_kinds:
+                fields[vol.Required("threshold",default=config.get("threshold",""))]=str
+            if kind in ("stock_depletion","contract_expiry"):
+                fields[vol.Required("lead_days",default=config.get("lead_days",7))]=vol.All(int,vol.Range(min=0,max=365))
+            fields[vol.Required("enabled",default=config.get("enabled",True))]=bool
+            return self.async_show_form(step_id="condition_edit",errors=errors,data_schema=vol.Schema(fields),
+                description_placeholders={"condition":FINANCE_CONDITION_TITLES[kind],
+                    "scope":self._condition_scope_label(config) if prior else scope["site"]})
+        except (ValueError,TypeError,KeyError,AttributeError):
+            return self.async_abort(reason="configuration_unavailable")
+
+    def _allocation_rows(self):
+        scope=self._household_scope()
+        groups=self.config_entry.options.get("allocation_groups",[])
+        return len(groups),{row["group_id"]:row for row in groups
+            if (row["site_id"],row["currency"])==(scope["site"],scope["currency"])}
+
+    async def _allocation_sources(self,kind):
+        scope=self._household_scope()
+        if kind=="actual":
+            rows=(await self._runtime().counter_settings(**scope))["sources"]
+        else:
+            report=await self._condition_report(scope,include_next_forecast=True,include_forecast_sources=True)
+            rows=[*report.get("forecast_sources",[]),*(report.get("next_forecast") or {}).get("forecast_sources",[])]
+        choices={}
+        for row in rows:
+            if row.get("role")!="allocation" or not all(row.get(k) for k in ("owner","asset_id","source_id","carrier","unit")):
+                continue
+            identity={k:row[k] for k in ("owner","asset_id","source_id","carrier","unit")}
+            key=json.dumps(identity,sort_keys=True)
+            choices.setdefault(key,{"identity":identity,"label":" · ".join(
+                (row.get("title") or row["asset_id"],row["owner"],row["carrier"],row["unit"],row["source_id"]))})
+        return choices
+
+    async def async_step_allocation_pick(self,user_input=None):
+        try:
+            revision,rows=self._allocation_rows()
+            scope=self._household_scope()
+            if user_input is not None:
+                key=user_input["object"]
+                if scope!=self._allocation_scope or revision!=self._allocation_revision:
+                    return self.async_abort(reason="configuration_changed")
+                if key in ("new:actual","new:forecast"):
+                    self._allocation_kind=key.split(":",1)[1]
+                    self._allocation_id=uuid4().hex
+                    self._allocation_opening=await self._allocation_sources(self._allocation_kind)
+                    return await self.async_step_allocation_edit()
+                if key.startswith("existing:") and key[9:] in rows and rows[key[9:]]==self._allocation_existing.get(key[9:]):
+                    self._allocation_detail=rows[key[9:]]
+                    return await self.async_step_allocation_detail()
+                return self.async_abort(reason="configuration_changed")
+            self._allocation_scope=scope
+            self._allocation_revision=revision
+            self._allocation_existing=rows
+            choices={"new:actual":"Add actual allocation group","new:forecast":"Add forecast allocation group"}
+            choices.update({"existing:"+key:" · ".join((row["title"],row["kind"],row["owner"],row["carrier"],row["unit"],row["start_at"],row["end_at"]))
+                            for key,row in rows.items()})
+            return self.async_show_form(step_id="allocation_pick",data_schema=vol.Schema({
+                vol.Required("object"):vol.In(choices)}))
+        except (ValueError,TypeError,AttributeError,KeyError):
+            return self.async_abort(reason="configuration_unavailable")
+
+    async def async_step_allocation_detail(self,user_input=None):
+        if user_input is not None:
+            return self.async_abort(reason="allocation_view_complete")
+        row=self._allocation_detail
+        scope=" · ".join(row[key] for key in ("site_id","currency","kind","owner","carrier","unit"))
+        members="\n".join("- "+member["asset_id"]+" · "+member["source_id"] for member in row["members"])
+        return self.async_show_form(step_id="allocation_detail",data_schema=vol.Schema({}),
+            description_placeholders={"title":row["title"],"scope":scope,"start":row["start_at"],
+                                      "end":row["end_at"],"members":members})
+
+    async def async_step_allocation_edit(self,user_input=None):
+        errors={}
+        try:
+            revision,_=self._allocation_rows()
+            if self._household_scope()!=self._allocation_scope or revision!=self._allocation_revision:
+                return self.async_abort(reason="configuration_changed")
+            opening=self._allocation_opening
+            if len({item["identity"]["source_id"] for item in opening.values()})<2:
+                return self.async_abort(reason="no_allocation_choices")
+            if user_input is not None:
+                try:
+                    keys=user_input["members"]
+                    current=await self._allocation_sources(self._allocation_kind)
+                    if len(keys)<2 or len(set(keys))!=len(keys) or any(
+                            key not in opening or current.get(key)!=opening[key] for key in keys):
+                        raise ValueError("Select distinct, still qualified allocation sources")
+                    members=[opening[key]["identity"] for key in keys]
+                    common=("owner","carrier","unit")
+                    if len({row["source_id"] for row in members})!=len(members) or any(
+                            any(row[k]!=members[0][k] for k in common) for row in members):
+                        raise ValueError("Select one owner, carrier and unit")
+                    if not user_input["confirmed_disjoint"]:
+                        raise ValueError("Confirm disjoint allocation")
+                    self._allocation_review_members={key:opening[key] for key in keys}
+                    scope=self._allocation_scope
+                    group={"group_id":self._allocation_id,"title":user_input["title"],
+                           "site_id":scope["site"],"currency":scope["currency"],"kind":self._allocation_kind,
+                           **{key:members[0][key] for key in common},
+                           "start_date":user_input["start_date"],"end_date":user_input["end_date"],
+                           "confirmed_disjoint":True,
+                           "members":[{key:row[key] for key in ("asset_id","source_id")} for row in members]}
+                    return await self._prepare({"allocation":group})
+                except (ValueError,TypeError,AttributeError,KeyError):
+                    errors["base"]="invalid_configuration"
+            values=user_input or {}
+            return self.async_show_form(step_id="allocation_edit",errors=errors,data_schema=vol.Schema({
+                vol.Required("title",default=values.get("title","")):str,
+                vol.Required("start_date",default=values.get("start_date",str(date.today()))):str,
+                vol.Required("end_date",default=values.get("end_date","")):str,
+                vol.Required("members",default=values.get("members",[])):SelectSelector(SelectSelectorConfig(
+                    multiple=True,options=[{"value":key,"label":row["label"]} for key,row in opening.items()])),
+                vol.Required("confirmed_disjoint",default=values.get("confirmed_disjoint",False)):bool}),
+                description_placeholders={"kind":self._allocation_kind,"scope":self._allocation_scope["site"]})
+        except (ValueError,TypeError,AttributeError,KeyError):
+            return self.async_abort(reason="configuration_unavailable")
 
     async def _prepare(self,document):
         runtime=self._runtime()
+        self._review_household_scope=(None if getattr(self,"_expert",False) or "reporting" in document
+                                      else self._household_scope())
         self._kind,self._request=await _configuration_request(runtime,document)
+        if self._review_household_scope is not None:
+            scope=self._review_household_scope
+            values=self._request.get("plan",self._request.get("config",self._request.get("group",self._request)))
+            if (values.get("site",values.get("site_id"))!=scope["site"] or
+                    values.get("currency",scope["currency"])!=scope["currency"] or
+                    runtime.reporting_snapshot()!=scope):
+                raise ValueError("Reporting scope changed; reopen the editor")
         method=getattr(runtime,METHODS[self._kind])
         before=await _current_configuration(runtime,self._kind,self._request)
         _verify_expert_baseline(self._kind,self._request,before,getattr(self,"_expert_original",None))
+        if not getattr(self,"_expert",False):
+            if self._kind=="counter" and self._request["expected_revision"]!=self._meter_revision:
+                raise ValueError("Meter configuration changed; reopen the editor")
+            if self._kind=="allocation" and (before is not None or self._request["expected_revision"]!=self._allocation_revision):
+                raise ValueError("Allocation configuration changed; reopen the editor")
+            if self._kind=="stock_minimum" and before!=self._minimum_item["minimum"]:
+                raise ValueError("Stock minimum changed; reopen the editor")
+            if self._kind=="condition":
+                prior=self._condition_prior
+                if before!=(prior["config"] if prior else None) or self._request["expected_revision"]!=(prior["revision"] if prior else 0):
+                    raise ValueError("Condition changed; reopen the editor")
         self._review=await method(**self._request,preview=True)
-        if self._review["before"]!=before:
+        if self._review["before"]!=before or (self._review_household_scope is not None and
+                runtime.reporting_snapshot()!=self._review_household_scope):
             raise ValueError("Configuration changed during review")
         self._review_runtime=runtime
         return await self.async_step_review()
@@ -503,6 +1121,36 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
                 runtime=self._runtime()
                 if runtime is not self._review_runtime:
                     raise ValueError("Finance reloaded; review again")
+                if (self._review_household_scope is not None and
+                        runtime.reporting_snapshot()!=self._review_household_scope):
+                    return self.async_abort(reason="configuration_changed")
+                if self._kind=="counter" and not getattr(self,"_expert",False):
+                    catalog,choices=await self._meter_catalog()
+                    if (catalog["revision"]!=self._meter_revision or choices.get(self._meter_key)!=self._meter_item
+                            or runtime.reporting_snapshot()!=self._review_household_scope):
+                        return self.async_abort(reason="configuration_changed")
+                    if self._meter_review_action:
+                        key,action=self._meter_review_action
+                        if self._meter_actions(self._meter_item,catalog).get(key)!=action:
+                            return self.async_abort(reason="configuration_changed")
+                    if self._meter_review_guard and not any(row["registry_id"]==self._meter_review_guard for row in catalog["validity_sources"]):
+                        return self.async_abort(reason="configuration_changed")
+                if self._kind=="allocation" and not getattr(self,"_expert",False):
+                    current=await self._allocation_sources(self._allocation_kind)
+                    revision,_=self._allocation_rows()
+                    if (revision!=self._allocation_revision or runtime.reporting_snapshot()!=self._allocation_scope
+                            or any(current.get(key)!=row for key,row in self._allocation_review_members.items())):
+                        return self.async_abort(reason="configuration_changed")
+                if self._kind=="condition" and not getattr(self,"_expert",False) and self._condition_review_choice:
+                    key,selected=self._condition_review_choice
+                    choices,carriers=await self._condition_catalog(self._condition_kind,
+                        self._condition_prior["config"] if self._condition_prior else None)
+                    carrier=self._request["config"].get("carrier")
+                    if choices.get(key)!=selected or (self._condition_kind in ("actual_budget","forecast_budget","missing_valuation","period_summary")
+                            and carrier and carrier not in carriers):
+                        return self.async_abort(reason="configuration_changed")
+                    if runtime.reporting_snapshot()!=self._review_household_scope:
+                        return self.async_abort(reason="configuration_changed")
                 method=getattr(runtime,METHODS[self._kind])
                 await method(**self._request,review=self._review)
             except (ValueError,TypeError,AttributeError,KeyError):
@@ -529,14 +1177,24 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
                 return "```yaml\n"+yaml.safe_dump(value,allow_unicode=True,sort_keys=False).strip()+"\n```"
             hidden={"plan_id","tariff_id","site_id","schema_major","owner","asset_id","provenance",
                     "start_at","end_at","original_end_at","replaces_tariff_id"}
+            labels={}
+            if self._kind in ("tariff","condition","counter") or self._kind in SOURCE_OBJECTS:
+                hidden.difference_update({"site_id","owner","asset_id"})
+                labels={"site_id":"Site","owner":"Domain","asset_id":"Asset","registry_id":"Source ID"}
+            if self._kind=="allocation":
+                hidden.difference_update({"site_id","owner","asset_id","start_at","end_at"})
+                labels={"site_id":"Site","owner":"Domain","asset_id":"Asset","source_id":"Source ID","start_at":"From","end_at":"Until"}
             def friendly(v):
                 if isinstance(v,list):
                     return "\n\n".join(friendly(row) for row in v)
                 if isinstance(v,dict):
-                    return "\n".join(f"- {key.replace('_',' ').capitalize()}: {friendly(item)}"
+                    return "\n".join(f"- {labels.get(key,key.replace('_',' ').capitalize())}: {friendly(item)}"
                                        for key,item in v.items() if key not in hidden)
                 return str(v) if v is not None else "—"
-            return friendly(value)
+            if self._kind=="stock_minimum" and getattr(self,"_minimum_review_title",None):
+                return self._minimum_review_title+"\n\n"+friendly(value)
+            title=getattr(self,"_source_title",None)
+            return (title+"\n\n" if title and value is not None else "")+friendly(value)
         return self.async_show_form(step_id="review",data_schema=vol.Schema({
             vol.Required("confirm",default=False):bool}),
             description_placeholders={"before":display(self._review["before"]),
