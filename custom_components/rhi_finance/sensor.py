@@ -37,27 +37,30 @@ class PilotStatus(SensorEntity):
         self.runtime = entry.runtime_data
 
     async def async_added_to_hass(self):
+        await super().async_added_to_hass()
         self.runtime.condition_listener=self.publish_conditions
         self.async_on_remove(lambda:setattr(self.runtime,"condition_listener",None))
 
-    @callback
-    def publish_conditions(self,events):
+    def _read_status(self,events):
         data=self.runtime.status()
         self._attr_native_value=data["state"]
         self._attr_extra_state_attributes={k:v for k,v in data.items() if k!="state"}
         if events:
             self._attr_extra_state_attributes["rhi_notification_events"]=events
+
+    @callback
+    def publish_conditions(self,events):
+        self._read_status(events)
+        # HA owns state equality/deduplication. Never suppress the committed
+        # condition handoff using cached entity properties before HA publishes.
         if self.hass is not None and self.entity_id is not None:
             self.async_write_ha_state()
 
     async def async_update(self):
-        events=await self.runtime.refresh_conditions()
-        # Initial update precedes registration. HA writes the resulting state.
-        data=self.runtime.status()
-        self._attr_native_value=data["state"]
-        self._attr_extra_state_attributes={k:v for k,v in data.items() if k!="state"}
-        if events:
-            self._attr_extra_state_attributes["rhi_notification_events"]=events
+        # HA owns publication after a native update, including initial setup.
+        # Do not publish a second time through the commit listener.
+        events=await self.runtime.refresh_conditions(publish=False)
+        self._read_status(events)
 
 
 class TariffPrice(SensorEntity):

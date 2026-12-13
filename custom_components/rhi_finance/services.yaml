@@ -272,7 +272,11 @@ register_allocation_group:
       required: true
       selector:
         object: {}
-get_reporting_settings: {}
+get_reporting_settings:
+  fields:
+    include_asset_applicability:
+      selector:
+        boolean: {}
 set_reporting_settings:
   fields:
     site:

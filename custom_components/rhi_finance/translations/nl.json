@@ -28,7 +28,8 @@
           "dashboard": "Dashboardweergave",
           "expert_pick": "Expert YAML",
           "export": "Configuratie exporteren",
-          "allocation_pick": "Allocatiegroepen"
+          "allocation_pick": "Allocatiegroepen",
+          "household_proposal": "Huishoudelijke bronnen nakijken (aanbevolen)"
         }
       },
       "reporting": {
@@ -217,6 +218,16 @@
           "members": "Gekwalificeerde bronnen",
           "confirmed_disjoint": "Bevestig dat de bronnen niet overlappen"
         }
+      },
+      "household_proposal": {
+        "title": "Huishoudelijke bronnen nakijken",
+        "description": "Huishouden: {site} · {currency}\n\nIngestelde groepen: {configured}. Manuele prijzen: {manual}. Voorgestelde groepen: {proposed}. Groepen met een open keuze: {review}. Niet-beschikbare groepen: {unavailable}.\n\nKijk de voorstellen na en selecteer eventuele bijkomende gekwalificeerde bronnen. Laat onzekere keuzes leeg. Kies alleen een waterclassificatie wanneer je de meter hebt nagekeken. Bevestig eenmaal om de bronnen en bij de eerste configuratie ook de huishoudscope op te slaan.",
+        "data": {
+          "tariffs": "Prijsbronnen",
+          "suppliers": "Leveranciersrapporten",
+          "meters": "Meters en optionele waterclassificatie",
+          "confirm": "Nagekeken huishoudelijke bronnen bevestigen"
+        }
       }
     },
     "error": {
@@ -234,7 +245,20 @@
       "no_condition_choices": "Er is geen gekwalificeerde bron of bereik beschikbaar voor deze voorwaarde.",
       "no_meter_choices": "Er zijn geen geconfigureerde of momenteel gekwalificeerde meters beschikbaar.",
       "no_allocation_choices": "Minstens twee gekwalificeerde allocatiebronnen zijn nodig.",
-      "allocation_view_complete": "Groep bekeken. Er is niets gewijzigd."
+      "allocation_view_complete": "Groep bekeken. Er is niets gewijzigd.",
+      "proposal_scope_required": "Geen eenduidige huishoudscope. Open eerst de manuele rapporteringsscope."
+    }
+  },
+  "services": {
+    "get_reporting_settings": {
+      "name": "Rapporteringsinstellingen lezen",
+      "description": "Lees het ingestelde rapporteringsbereik.",
+      "fields": {
+        "include_asset_applicability": {
+          "name": "Geregistreerde assets opnemen",
+          "description": "Neem de exact geconfigureerde assetrelaties op, onafhankelijk van activiteit in een periode."
+        }
+      }
     }
   }
 }

@@ -28,7 +28,8 @@
           "dashboard": "Affichage du tableau de bord",
           "expert_pick": "YAML expert",
           "export": "Exporter la configuration",
-          "allocation_pick": "Groupes d’allocation"
+          "allocation_pick": "Groupes d’allocation",
+          "household_proposal": "Vérifier les sources du foyer (recommandé)"
         }
       },
       "reporting": {
@@ -217,6 +218,16 @@
           "members": "Sources qualifiées",
           "confirmed_disjoint": "Confirmer que les sources ne se chevauchent pas"
         }
+      },
+      "household_proposal": {
+        "title": "Vérifier les sources du foyer",
+        "description": "Foyer : {site} · {currency}\n\nGroupes configurés : {configured}. Prix manuels : {manual}. Groupes proposés : {proposed}. Groupes nécessitant un choix : {review}. Groupes indisponibles : {unavailable}.\n\nVérifiez les propositions et sélectionnez les autres sources qualifiées. Laissez les choix incertains vides. Ne choisissez une classification de l’eau qu’après vérification du compteur. Confirmez une fois pour enregistrer les sources et, lors de la configuration initiale, le périmètre du foyer.",
+        "data": {
+          "tariffs": "Sources de prix",
+          "suppliers": "Rapports fournisseurs",
+          "meters": "Compteurs et classification facultative de l’eau",
+          "confirm": "Confirmer les sources vérifiées du foyer"
+        }
       }
     },
     "error": {
@@ -234,7 +245,20 @@
       "no_condition_choices": "Aucune source ou aucun périmètre qualifié n’est disponible pour cette condition.",
       "no_meter_choices": "Aucun compteur configuré ou actuellement qualifié n’est disponible.",
       "no_allocation_choices": "Au moins deux sources d’allocation qualifiées sont requises.",
-      "allocation_view_complete": "Groupe consulté. Aucune modification effectuée."
+      "allocation_view_complete": "Groupe consulté. Aucune modification effectuée.",
+      "proposal_scope_required": "Aucun périmètre de foyer non ambigu. Ouvrez d’abord le périmètre de rapport manuel."
+    }
+  },
+  "services": {
+    "get_reporting_settings": {
+      "name": "Lire les paramètres de rapport",
+      "description": "Lire le périmètre de rapport configuré.",
+      "fields": {
+        "include_asset_applicability": {
+          "name": "Inclure les équipements enregistrés",
+          "description": "Inclure les relations exactes des équipements configurés, indépendamment de l’activité sur une période."
+        }
+      }
     }
   }
 }

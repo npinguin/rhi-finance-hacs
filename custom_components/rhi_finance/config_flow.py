@@ -13,7 +13,8 @@ from .frontend import OPTION
 from . import DOMAIN
 from .ha_runtime import _json
 from .ledger import counter_configuration
-from .model import finance_condition, FINANCE_CONDITION_TITLES
+from .model import (finance_condition, FINANCE_CONDITION_TITLES, METER_SCOPE_FIELDS,
+    reviewed_tariff_sources, reviewed_supplier_sources, reviewed_meter_sources)
 
 
 class _StrictYamlLoader(yaml.SafeLoader):
@@ -292,6 +293,68 @@ def _verify_expert_baseline(kind,request,before,original):
         raise ValueError("The selected configuration changed or the edit targets another object")
 
 
+def _household_proposal_choices(proposal,fields,*,meter=False):
+    """Render the canonical proposal, using transient form tokens only."""
+    choices,defaults={},[]
+    status_counts={key:0 for key in ("configured","manual","proposed","review","unavailable")}
+    for group in proposal["groups"]:
+        status=group["status"]
+        status_counts[status]+=1
+        if status not in ("proposed","review"):
+            continue
+        scope={key:group[key] for key in fields}
+        for option in group["options"]:
+            if not option["available"] or option["selected"]:
+                continue
+            title=option.get("title") or option["registry_id"]
+            label=" · ".join(str(group[key]) for key in ("carrier","role","unit","basis") if key in group)
+            if meter and option.get("unit"):
+                label+=" · "+option["unit"]
+            variants=[None]
+            if meter:
+                variants.extend(kind for kind in ("drinking_water","rainwater") if option.get(kind+"_review"))
+            for classification in variants:
+                request=dict(scope,registry_id=option["registry_id"])
+                if classification:
+                    request["classified_as"]=classification
+                token=str(len(choices))
+                text=label+" · "+title+(" → "+classification.replace("_"," ") if classification else "")
+                choices[token]={"label":text,"request":request}
+                if classification is None and status=="proposed" and option["registry_id"]==group["proposed_registry_id"]:
+                    defaults.append(token)
+    # Disambiguate identical names only when necessary; no automatic choice
+    # between different registered sources with the same display title.
+    labels=[choice["label"] for choice in choices.values()]
+    for choice in choices.values():
+        if labels.count(choice["label"])>1:
+            choice["label"]+=" · "+choice["request"]["registry_id"]
+    return choices,defaults,status_counts
+
+
+def _proposal_readback_matches(runtime,scope,expected,receipt,counters):
+    """Verify persisted configuration, never transient provider availability."""
+    options=runtime.entry.options
+    if runtime.reporting_snapshot()!=scope or options.get("tariff_provider_revision",0)!=receipt["revision"]:
+        return False
+    for collection,rows in (("tariff_sources",expected["selected"]),("supplier_sources",expected["supplier_selected"])):
+        if any(row not in options.get(collection,[]) for row in rows):
+            return False
+    for row in expected["meter_selected"]:
+        saved=next((item for item in counters["sources"] if item["registry_id"]==row["registry_id"]),None)
+        if saved is None:
+            return False
+        normalized=dict(row,owner=row.get("owner") or "ha_native",
+                        asset_id=row.get("asset_id") or row["registry_id"])
+        for key in ("state_class","validity_registry_id","validity_state"):
+            default="total_increasing" if key=="state_class" else None
+            if saved.get(key,default)!=normalized.get(key,default):
+                return False
+        if any(saved.get(key)!=value for key,value in normalized.items()
+               if key not in ("state_class","validity_registry_id","validity_state")):
+            return False
+    return True
+
+
 class RHIConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -317,7 +380,7 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self,user_input=None):
         """Native task menu, matching MultiCharge; no parallel resident wizard."""
         return self.async_show_menu(step_id="init",
-            menu_options=["reporting","recurring_pick","tariff_pick","tariff_sources","supplier_sources",
+            menu_options=["household_proposal","reporting","recurring_pick","tariff_pick","tariff_sources","supplier_sources",
                           "tariff_outputs","meter_pick","stock_minimum_pick","condition_pick","allocation_pick","dashboard","expert_pick","export"])
 
     async def async_step_dashboard(self,user_input=None):
@@ -340,14 +403,20 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
     async def async_step_recurring_pick(self,user_input=None):
         try:
             choices=self._recurring_choices()
+            scope=self._household_scope()
+            revision=self.config_entry.options.get("recurring_revision",0)
             if user_input is not None:
                 key=user_input["object"]
-                if key!="new" and key not in choices:
-                    raise ValueError("Recurring charge is no longer available")
+                if (scope!=self._recurring_opening_scope or revision!=self._recurring_revision or
+                        (key!="new" and (key not in choices or choices[key]!=self._recurring_opening.get(key)))):
+                    return self.async_abort(reason="configuration_changed")
                 self._recurring_id=uuid4().hex if key=="new" else key
                 self._recurring_original=choices.get(key)
-                self._edit_scope=self._household_scope()
+                self._edit_scope=scope
                 return await self.async_step_recurring_edit()
+            self._recurring_opening_scope=scope
+            self._recurring_revision=revision
+            self._recurring_opening=choices
             return self.async_show_form(step_id="recurring_pick",data_schema=vol.Schema({
                 vol.Required("object",default="new"):vol.In({"new":"Add a recurring charge",
                     **{key:p["title"]+" · "+p["frequency"] for key,p in choices.items()}})}))
@@ -359,7 +428,8 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
         prior=self._recurring_original or {}
         try:
             scope=self._household_scope()
-            if scope!=self._edit_scope or self._recurring_choices().get(self._recurring_id)!=self._recurring_original:
+            if (scope!=self._edit_scope or self.config_entry.options.get("recurring_revision",0)!=self._recurring_revision or
+                    self._recurring_choices().get(self._recurring_id)!=self._recurring_original):
                 return self.async_abort(reason="configuration_changed")
             if user_input is not None:
                 values={**prior,**user_input,**scope,"plan_id":self._recurring_id,
@@ -395,14 +465,20 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
     async def async_step_tariff_pick(self,user_input=None):
         try:
             choices=self._tariff_choices()
+            scope=self._household_scope()
+            revision=len(self.config_entry.options.get("manual_tariffs",[]))
             if user_input is not None:
                 key=user_input["object"]
-                if key!="new" and key not in choices:
-                    raise ValueError("Tariff is no longer available")
+                if (scope!=self._tariff_opening_scope or revision!=self._tariff_revision or
+                        (key!="new" and (key not in choices or choices[key]!=self._tariff_opening.get(key)))):
+                    return self.async_abort(reason="configuration_changed")
                 self._tariff_id=uuid4().hex
                 self._tariff_original=choices.get(key)
-                self._edit_scope=self._household_scope()
+                self._edit_scope=scope
                 return await self.async_step_tariff_edit()
+            self._tariff_opening_scope=scope
+            self._tariff_revision=revision
+            self._tariff_opening=choices
             return self.async_show_form(step_id="tariff_pick",data_schema=vol.Schema({
                 vol.Required("object",default="new"):vol.In({"new":"Add a household tariff",
                     **{key:_tariff_choice_label(q) for key,q in choices.items()}})}))
@@ -414,7 +490,8 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
         prior=self._tariff_original or {}
         try:
             scope=self._household_scope()
-            if scope!=self._edit_scope or prior and self._tariff_choices().get(prior["tariff_id"])!=prior:
+            if (scope!=self._edit_scope or len(self.config_entry.options.get("manual_tariffs",[]))!=self._tariff_revision or
+                    (prior and self._tariff_choices().get(prior["tariff_id"])!=prior)):
                 return self.async_abort(reason="configuration_changed")
             if user_input is not None:
                 values={**user_input,**scope,"tariff_id":self._tariff_id}
@@ -815,8 +892,13 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_condition_pick(self,user_input=None):
         try:
+            scope=self._household_scope()
             rows=await self._condition_rows()
+            if self._household_scope()!=scope:
+                return self.async_abort(reason="configuration_changed")
             if user_input is not None:
+                if scope!=self._condition_opening_scope:
+                    return self.async_abort(reason="configuration_changed")
                 key=user_input["object"]
                 if key.startswith("new:") and key[4:] in FINANCE_CONDITION_TITLES:
                     self._condition_id=uuid4().hex
@@ -828,9 +910,10 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
                     self._condition_kind=self._condition_prior["config"]["kind"]
                 else:
                     return self.async_abort(reason="configuration_changed")
-                self._condition_household_scope=self._household_scope()
+                self._condition_household_scope=scope
                 self._condition_catalog_opening=None
                 return await self.async_step_condition_edit()
+            self._condition_opening_scope=scope
             self._condition_opening=rows
             choices={"new:"+kind:"+ "+title for kind,title in FINANCE_CONDITION_TITLES.items()}
             for identifier,row in rows.items():
@@ -1036,6 +1119,12 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
         before=await _current_configuration(runtime,self._kind,self._request)
         _verify_expert_baseline(self._kind,self._request,before,getattr(self,"_expert_original",None))
         if not getattr(self,"_expert",False):
+            if self._kind=="recurring" and (before!=self._recurring_original or
+                    self._request["expected_revision"]!=self._recurring_revision):
+                raise ValueError("Recurring configuration changed; reopen the editor")
+            if self._kind=="tariff" and (before!=_json([self._tariff_original] if self._tariff_original else []) or
+                    self._request["expected_revision"]!=self._tariff_revision):
+                raise ValueError("Tariff configuration changed; reopen the editor")
             if self._kind=="counter" and self._request["expected_revision"]!=self._meter_revision:
                 raise ValueError("Meter configuration changed; reopen the editor")
             if self._kind=="allocation" and (before is not None or self._request["expected_revision"]!=self._allocation_revision):
@@ -1052,6 +1141,90 @@ class RHIOptionsFlow(config_entries.OptionsFlow):
             raise ValueError("Configuration changed during review")
         self._review_runtime=runtime
         return await self.async_step_review()
+
+    async def async_step_household_proposal(self,user_input=None):
+        """One native review of the same qualified household proposal as the card."""
+        if user_input is None:
+            try:
+                runtime=self._runtime()
+                opening=runtime.reporting_snapshot()
+                initial=not opening["site"] and not opening["currency"]
+                suggested=await runtime.suggest_reporting_scope() if initial else opening
+                if not suggested or not suggested["site"] or not suggested["currency"]:
+                    return self.async_abort(reason="proposal_scope_required")
+                scope={key:suggested[key] for key in ("site","currency")}
+                catalog=await runtime.household_proposal_catalog(**scope)
+                if runtime is not self._runtime() or runtime.reporting_snapshot()!=opening:
+                    return self.async_abort(reason="configuration_changed")
+                self._household_proposal=(runtime,opening,scope,initial,catalog)
+                self._proposal_choices={
+                    "tariffs":_household_proposal_choices(catalog["proposal"],PRICE_SCOPE),
+                    "suppliers":_household_proposal_choices(catalog["supplier_proposal"],SUPPLIER_SCOPE),
+                    "meters":_household_proposal_choices(catalog["meter_proposal"],METER_SCOPE_FIELDS,meter=True)}
+            except (ValueError,TypeError,AttributeError,KeyError,HomeAssistantError):
+                return self.async_abort(reason="configuration_unavailable")
+        else:
+            if not user_input.get("confirm"):
+                return self.async_abort(reason="review_cancelled")
+            try:
+                runtime,opening,scope,initial,catalog=self._household_proposal
+                if runtime is not self._runtime() or runtime.reporting_snapshot()!=opening:
+                    return self.async_abort(reason="configuration_changed")
+                picks={}
+                for name,(choices,defaults,_) in self._proposal_choices.items():
+                    tokens=user_input.get(name,defaults)
+                    if (not isinstance(tokens,list) or len(set(tokens))!=len(tokens)
+                            or any(token not in choices for token in tokens)):
+                        raise ValueError("Select known proposal choices")
+                    picks[name]=[choices[token]["request"] for token in tokens]
+                if not initial and not any(picks.values()):
+                    return self.async_abort(reason="review_cancelled")
+                p,sp,mp=(catalog[key] for key in ("proposal","supplier_proposal","meter_proposal"))
+                expected={"selected":reviewed_tariff_sources(p,p["fingerprint"],picks["tariffs"],
+                              allow_empty=initial or bool(picks["suppliers"] or picks["meters"])),
+                          "supplier_selected":reviewed_supplier_sources(sp,sp["fingerprint"],picks["suppliers"]),
+                          "meter_selected":reviewed_meter_sources(mp,mp["fingerprint"],picks["meters"])}
+            except (ValueError,TypeError,KeyError,AttributeError,HomeAssistantError):
+                return self.async_abort(reason="configuration_changed")
+            try:
+                receipt=await runtime.confirm_tariff_proposal(**scope,expected_fingerprint=p["fingerprint"],
+                    selections=picks["tariffs"],supplier_fingerprint=sp["fingerprint"],
+                    supplier_selections=picks["suppliers"],meter_fingerprint=mp["fingerprint"],
+                    meter_selections=picks["meters"],configure_reporting=initial,expected_reporting_scope=opening)
+            except (ValueError,TypeError,KeyError,AttributeError,HomeAssistantError):
+                # The existing cross-store transaction may have accepted
+                # meters before an interrupted options update. Never replay.
+                try:
+                    counters=await runtime.invoke("counter_sources")
+                    unchanged=(runtime is self._runtime() and runtime.reporting_snapshot()==opening
+                        and runtime.entry.options.get("tariff_provider_revision",0)==p["provider_revision"]
+                        and counters["revision"]==mp["provider_revision"])
+                    return self.async_abort(reason="configuration_changed" if unchanged else "verification_pending")
+                except (ValueError,TypeError,KeyError,AttributeError,HomeAssistantError):
+                    return self.async_abort(reason="verification_pending")
+            try:
+                counters=await runtime.invoke("counter_sources")
+                if (runtime is not self._runtime() or any(receipt.get(key)!=value for key,value in expected.items())
+                        or receipt["revision"]!=p["provider_revision"]+int(any(expected.values()))
+                        or counters["revision"]!=mp["provider_revision"]+len(expected["meter_selected"])
+                        or not _proposal_readback_matches(runtime,scope,expected,receipt,counters)):
+                    return self.async_abort(reason="verification_pending")
+            except (ValueError,TypeError,KeyError,AttributeError,HomeAssistantError):
+                return self.async_abort(reason="verification_pending")
+            return self.async_abort(reason="configuration_saved")
+        _,_,scope,_,_=self._household_proposal
+        schema={}
+        counts={key:0 for key in ("configured","manual","proposed","review","unavailable")}
+        for name,(choices,defaults,statuses) in self._proposal_choices.items():
+            for key,count in statuses.items():
+                counts[key]+=count
+            if choices:
+                schema[vol.Optional(name,default=defaults)]=SelectSelector(SelectSelectorConfig(
+                    options=[{"value":key,"label":row["label"]} for key,row in choices.items()],multiple=True))
+        schema[vol.Required("confirm",default=False)]=bool
+        return self.async_show_form(step_id="household_proposal",data_schema=vol.Schema(schema),
+            description_placeholders={"site":scope["site"],"currency":scope["currency"],
+                                      **{key:str(value) for key,value in counts.items()}})
 
     async def async_step_reporting(self,user_input=None):
         errors={}

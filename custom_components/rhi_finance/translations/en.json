@@ -179,7 +179,13 @@
     },
     "get_reporting_settings": {
       "name": "Read reporting settings",
-      "description": "Read the configured reporting scope."
+      "description": "Read the configured reporting scope.",
+      "fields": {
+        "include_asset_applicability": {
+          "name": "Include registered assets",
+          "description": "Include exact configured asset relationships, independently of period activity."
+        }
+      }
     },
     "set_reporting_settings": {
       "name": "Save reporting settings",
@@ -236,7 +242,8 @@
           "dashboard": "Dashboard display",
           "export": "Export configuration",
           "expert_pick": "Expert YAML",
-          "allocation_pick": "Allocation groups"
+          "allocation_pick": "Allocation groups",
+          "household_proposal": "Review household sources (recommended)"
         }
       },
       "reporting": {
@@ -425,6 +432,16 @@
           "members": "Qualified sources",
           "confirmed_disjoint": "Confirm sources do not overlap"
         }
+      },
+      "household_proposal": {
+        "title": "Review household sources",
+        "description": "Household: {site} · {currency}\n\nConfigured groups: {configured}. Manual prices: {manual}. Suggested groups: {proposed}. Groups requiring a choice: {review}. Unavailable groups: {unavailable}.\n\nReview the suggested choices and select any additional qualified sources. Leave uncertain choices unselected. Select a water classification only when you have reviewed the meter. Confirm once to save these sources and, for initial setup, the household scope.",
+        "data": {
+          "tariffs": "Price sources",
+          "suppliers": "Supplier reports",
+          "meters": "Meters and optional water classification",
+          "confirm": "Confirm reviewed household sources"
+        }
       }
     },
     "error": {
@@ -442,7 +459,8 @@
       "no_condition_choices": "No qualified source or scope is available for this condition.",
       "no_meter_choices": "No configured or currently qualified meters are available.",
       "no_allocation_choices": "At least two qualified allocation sources are required.",
-      "allocation_view_complete": "Group viewed. No change was made."
+      "allocation_view_complete": "Group viewed. No change was made.",
+      "proposal_scope_required": "No unambiguous household scope. Open the manual reporting scope task first."
     }
   }
 }
