@@ -7,9 +7,12 @@ from homeassistant.core import callback
 async def async_setup_entry(hass,entry,async_add_entities):
     runtime=entry.runtime_data
     entities={}
+    published=False
 
     @callback
     def publish(rows):
+        nonlocal published
+        published=True
         new=[]
         for row in rows:
             key=row["asset_id"]
@@ -24,7 +27,10 @@ async def async_setup_entry(hass,entry,async_add_entities):
 
     runtime.alert_listener=publish
     entry.async_on_unload(lambda: setattr(runtime,"alert_listener",None))
-    publish(await runtime.invoke("stock_alerts"))
+    rows=await runtime.invoke("stock_alerts")
+    # A committed write may have published newer evidence during the read.
+    if not published:
+        publish(rows)
 
 
 class StockCondition(BinarySensorEntity):

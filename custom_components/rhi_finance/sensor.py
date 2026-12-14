@@ -23,7 +23,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             async_add_entities(new,update_before_add=True)
     runtime.tariff_output_listener=publish
     entry.async_on_unload(lambda:setattr(runtime,"tariff_output_listener",None))
-    async_add_entities([PilotStatus(entry)], update_before_add=True)
+    async_add_entities([PilotStatus(entry)])
     publish(entry.options.get("tariff_outputs",[]))
 
 
@@ -35,11 +35,15 @@ class PilotStatus(SensorEntity):
     def __init__(self, entry):
         self._attr_unique_id = entry.entry_id + "_pilot_status"
         self.runtime = entry.runtime_data
+        self._read_status([])
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
         self.runtime.condition_listener=self.publish_conditions
         self.async_on_remove(lambda:setattr(self.runtime,"condition_listener",None))
+        # Use the same HA update path for initial and subsequent evaluation,
+        # without holding entity registration behind a financial report.
+        self.async_schedule_update_ha_state(force_refresh=True)
 
     def _read_status(self,events):
         data=self.runtime.status()
@@ -57,7 +61,7 @@ class PilotStatus(SensorEntity):
             self.async_write_ha_state()
 
     async def async_update(self):
-        # HA owns publication after a native update, including initial setup.
+        # HA owns publication after a native update, including the first one.
         # Do not publish a second time through the commit listener.
         events=await self.runtime.refresh_conditions(publish=False)
         self._read_status(events)
