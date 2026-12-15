@@ -35,6 +35,7 @@ class PilotStatus(SensorEntity):
     def __init__(self, entry):
         self._attr_unique_id = entry.entry_id + "_pilot_status"
         self.runtime = entry.runtime_data
+        self._conditions_initialized = False
         self._read_status([])
 
     async def async_added_to_hass(self):
@@ -54,6 +55,7 @@ class PilotStatus(SensorEntity):
 
     @callback
     def publish_conditions(self,events):
+        self._conditions_initialized = True
         self._read_status(events)
         # HA owns state equality/deduplication. Never suppress the committed
         # condition handoff using cached entity properties before HA publishes.
@@ -63,7 +65,13 @@ class PilotStatus(SensorEntity):
     async def async_update(self):
         # HA owns publication after a native update, including the first one.
         # Do not publish a second time through the commit listener.
-        events=await self.runtime.refresh_conditions(publish=False)
+        if not self._conditions_initialized or self.runtime.condition_poll_required:
+            events=await self.runtime.refresh_conditions(publish=False)
+            self._conditions_initialized = True
+        else:
+            # Pulse-only conditions are published by their committed write paths.
+            # Retain their existing projection while refreshing native readiness.
+            events=self._attr_extra_state_attributes.get("rhi_notification_events",[])
         self._read_status(events)
 
 

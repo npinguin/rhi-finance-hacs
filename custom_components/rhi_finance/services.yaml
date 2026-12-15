@@ -323,18 +323,18 @@ get_tariff_quote:
       selector:
         text: {}
     role:
-      required: true
       selector:
         select:
           options: [supply, export, allocation, replenishment]
     start_at:
-      required: true
       selector:
         text: {}
     end_at:
-      required: true
       selector:
         text: {}
+    intervals:
+      selector:
+        object: {}
 register_tariff:
   fields:
     billing_unit:
